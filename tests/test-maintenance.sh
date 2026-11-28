@@ -18,7 +18,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 copy_checkout() {
   local dst="$1"
   mkdir -p "$dst"
-  (cd "$REPO_ROOT" && tar --exclude='./.git' --exclude='./.preprgate' -cf - .) \
+  (cd "$REPO_ROOT" && tar --exclude='./.git' -cf - .) \
     | (cd "$dst" && tar -xf -)
 }
 
