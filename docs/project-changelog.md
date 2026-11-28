@@ -2,6 +2,17 @@
 
 All notable changes to the autoresearch project are documented here.
 
+## v2.3.01 — Pending Verification (2026-11-28)
+
+**Theme:** Stop the orchestrator from reporting a finished run while verification is still pending, and remove internal CI files that were committed by mistake.
+
+### Fixed
+- The orchestrator honors `pending_verify` in state (#135). While `pending_verify` is `true`, `next-hop` stays on `verify`, and `verdict` returns `BLOCKED` with `ship=no` and exit 1 instead of `CONVERGED` with `ship=yes`.
+- Top-level state fields are read with typed JSON parsing. A malformed ledger or a non-boolean `pending_verify` exits 2.
+
+### Removed
+- Internal CI files that were committed by mistake (#136, #137). They were never part of the project and nothing depends on them. Ignore rules keep them from being committed again.
+
 ## v2.3.0 — pi, Muse and Fork-and-Flush (2026-10-31)
 
 **Theme:** Support two more harnesses, escape plateaus with fresh-context branches, and close bypasses in the orchestrator command and goal gates.
