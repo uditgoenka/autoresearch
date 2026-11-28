@@ -179,4 +179,25 @@ run_release_case failed-suite 2.2.2 FAKE_RUN_REAL_TRANSFORM=1 FAKE_FAIL_SUITE=te
 assert_refused_before_publish "failed test suite"
 
 run_release_case failed-install-smoke 2.2.2 FAKE_RUN_REAL_TRANSFORM=1 FAKE_FAIL_SUITE=test-maintenance.sh
-... (+22 lines) [see remaining: rtk proxy git show f011693:tests/test-maintenance.sh | tail -n +182]
+assert_refused_before_publish "failed install smoke"
+
+MISSING_ROOT="$TMP_ROOT/missing-helper"
+copy_checkout "$MISSING_ROOT"
+rm -f "$MISSING_ROOT/scripts/orchestrate.sh"
+make_fake_tools "$MISSING_ROOT"
+: > "$MISSING_ROOT/calls.log"
+RELEASE_CODE=0
+RELEASE_OUT=$(cd "$MISSING_ROOT" && env PATH="$MISSING_ROOT/fake-bin:$PATH" \
+  FAKE_CALL_LOG="$MISSING_ROOT/calls.log" /bin/bash scripts/release.sh 2.2.2 --title Test 2>&1) || RELEASE_CODE=$?
+RELEASE_CALLS=$(cat "$MISSING_ROOT/calls.log")
+assert_refused_before_publish "missing runtime helper"
+
+run_release_case success 9.9.9 FAKE_RUN_REAL_TRANSFORM=1
+[[ "$RELEASE_CODE" -eq 0 ]] && pass "green release preparation succeeds" || fail "green release preparation succeeds"
+assert_contains 'git push' "$RELEASE_CALLS" "green release preparation pushes its branch"
+assert_contains 'gh pr create' "$RELEASE_CALLS" "green release preparation opens a PR"
+assert_contains 'bash scripts/transform.sh' "$RELEASE_CALLS" "green release preparation invokes the canonical transform"
+assert_not_contains 'gh pr merge\|gh release create\|git tag -a' "$RELEASE_CALLS" "release preparation stops before merge, tag, and publication"
+
+printf '\n=== Results: %d/%d passed ===' "$PASS" "$TOTAL"
+if [[ "$FAIL" -gt 0 ]]; then printf ' (%d FAILED)\n' "$FAIL"; exit 1; else printf ' (all passed)\n'; exit 0; fi
