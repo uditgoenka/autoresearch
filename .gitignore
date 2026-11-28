@@ -36,4 +36,6 @@ node_modules/
 .env.*
 !.env.example
 .preprgate/
+.github/preprgate/
+.github/workflows/preprgate-evidence.yml
 baseline/
