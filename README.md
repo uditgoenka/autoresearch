@@ -19,6 +19,11 @@ Based on [Karpathy's autoresearch](https://github.com/karpathy/autoresearch) —
 
 <br>
 
+<sub>Sponsored</sub><br>
+<a href="https://60db.ai/token-factory"><img src="assets/60db-token-factory-banner.svg" alt="60dB Token Factory: unlimited tokens, one flat price, no token metering" width="830"></a>
+
+<br>
+
 *"Set the GOAL → The agent runs the LOOP → You wake up to results"*
 
 *You don't need AGI. You need a goal, a metric, and a loop that never quits.*
