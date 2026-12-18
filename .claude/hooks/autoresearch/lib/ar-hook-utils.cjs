@@ -60,7 +60,11 @@ function loadSessionState(stdin) {
 }
 
 function saveSessionState(stdin, state) {
-  fs.writeFileSync(sessionStatePath(stdin), JSON.stringify(state, null, 2));
+  // Hooks run in parallel: rename is atomic, so no reader sees a half-written file.
+  const target = sessionStatePath(stdin);
+  const temp = `${target}.${process.pid}`;
+  fs.writeFileSync(temp, JSON.stringify(state, null, 2));
+  fs.renameSync(temp, target);
 }
 
 function incrementCounter(stdin, field) {
