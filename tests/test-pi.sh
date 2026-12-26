@@ -482,7 +482,7 @@ tmpdir() { local d; d="$(mktemp -d)" || return 1; command -v cygpath >/dev/null 
 
 GATE_REPO="$(tmpdir)"
 # Every temp repo is removed on exit, even when a case fails early.
-trap 'rm -rf "$GATE_REPO" "${ITER_REPO:-}" "${SUB_REPO:-}"' EXIT
+trap 'rm -rf "$GATE_REPO" "${NOGIT_DIR:-}" "${PI_STUB:-}" "${ITER_REPO:-}" "${SUB_REPO:-}"' EXIT
 ( cd "$GATE_REPO" && git init -q && git config user.name t && git config user.email t@x && git config core.autocrlf false && printf "x\n" > a.txt && git add a.txt && git commit -qm init ) >/dev/null 2>&1
 
 case_ok "simplify-gate: no shipping verb allows" "
@@ -508,6 +508,7 @@ import { checkSimplifyGate } from \"./src/hooks/simplify-gate.ts\";
 import * as fs from \"node:fs\";
 // Append 811 lines to a TRACKED file so git diff HEAD --numstat (cwd-aware) counts them.
 fs.appendFileSync('$GATE_REPO/a.txt', '\\n' + Array(811).fill('b').join('\\n'));
+process.env.GIT_TRACE = '1'; // git writes to stderr on every call; case_ok would capture it
 const r = checkSimplifyGate('release now', '$GATE_REPO');
 process.stdout.write(r.block === true ? 'PASS' : 'FAIL: not blocked');
 "
@@ -518,6 +519,52 @@ import { checkSimplifyGate } from \"./src/hooks/simplify-gate.ts\";
 const r = checkSimplifyGate('ship this', '$GATE_REPO');
 process.stdout.write(!r.block ? 'PASS' : 'FAIL: still blocked');
 "
+
+# case_ok captures stderr too, so anything git prints fails the next two cases.
+NOGIT_DIR="$(tmpdir)"
+# Keep git from finding a repository above the temp dir.
+export GIT_CEILING_DIRECTORIES="$(dirname "$NOGIT_DIR")"
+
+case_ok "simplify-gate: silent outside a repository" "
+import { checkSimplifyGate } from \"./src/hooks/simplify-gate.ts\";
+const r = checkSimplifyGate('ship this', '$NOGIT_DIR');
+process.stdout.write(!r.block && !r.warning ? 'PASS' : 'FAIL: ' + JSON.stringify(r));
+"
+
+# ============================================================================
+printf '\n--- Testing session-init ---\n'
+# ============================================================================
+
+# guardrails.ts imports pi at run time, so load a copy of src next to a stub of that package.
+PI_STUB="$(tmpdir)"
+PI_STUB_PKG="$PI_STUB/node_modules/@earendil-works/pi-coding-agent"
+mkdir -p "$PI_STUB_PKG" "$GATE_REPO/sub"
+cp -R "$PI_EXT/package.json" "$PI_EXT/src" "$PI_STUB/"
+printf '{"type":"module","exports":"./index.js"}' > "$PI_STUB_PKG/package.json"
+printf 'export const isToolCallEventType = (name, event) => event.toolName === name;\n' > "$PI_STUB_PKG/index.js"
+
+case_ok "session-init: records root and branch, silent outside a repository" "
+import { pathToFileURL } from \"node:url\";
+import { cleanupSessionFile, loadSessionState } from \"./src/lib/session-state.ts\";
+import(pathToFileURL('$PI_STUB/src/guardrails.ts').href).then(async ({ registerGuardrails }) => {
+  const handlers = {};
+  registerGuardrails({ on: (name, handler) => { handlers[name] = handler; }, events: { on() {} } });
+  const start = async (cwd) => {
+    await handlers.session_start({}, { cwd, sessionManager: { getSessionId: () => 'sess-init' } });
+    const state = loadSessionState(cwd, 'sess-init');
+    cleanupSessionFile(cwd, 'sess-init');
+    return state;
+  };
+  const repo = await start('$GATE_REPO/sub');
+  const none = await start('$NOGIT_DIR');
+  const ok = repo.projectRoot === '$(git -C "$GATE_REPO" rev-parse --show-toplevel)'
+    && repo.gitBranch === '$(git -C "$GATE_REPO" branch --show-current)'
+    && none.startedAt && none.projectRoot === '$NOGIT_DIR' && none.gitBranch === '';
+  process.stdout.write(ok ? 'PASS' : 'FAIL: ' + JSON.stringify({ repo, none }));
+});
+"
+
+rm -rf "$NOGIT_DIR" "$PI_STUB"
 
 # ============================================================================
 printf '\n--- Testing iteration-context ---\n'
