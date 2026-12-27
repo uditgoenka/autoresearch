@@ -63,8 +63,23 @@ function saveSessionState(stdin, state) {
   // Hooks run in parallel: rename is atomic, so no reader sees a half-written file.
   const target = sessionStatePath(stdin);
   const temp = `${target}.${process.pid}`;
-  fs.writeFileSync(temp, JSON.stringify(state, null, 2));
-  fs.renameSync(temp, target);
+  try {
+    fs.writeFileSync(temp, JSON.stringify(state, null, 2));
+    // Windows refuses to replace a file another process has open; readers close it within
+    // milliseconds, so retry briefly (at most about 100 ms) before giving up.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        fs.renameSync(temp, target);
+        return;
+      } catch (error) {
+        if (attempt >= 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      }
+    }
+  } catch (error) {
+    try { fs.unlinkSync(temp); } catch { /* temp was never written */ }
+    throw error;
+  }
 }
 
 function incrementCounter(stdin, field) {
