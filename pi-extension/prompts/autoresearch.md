@@ -50,16 +50,21 @@ preserved.
 4. If Guard set → run Guard to establish guard baseline
 5. Fail fast on any critical issue. Warn on non-critical.
 
-## Verify Safety Screen
+## Verify and Guard Safety Screen
 
-Before first dry-run, screen Verify command for: rm -rf, fork bombs, curl|sh, embedded credentials, outbound writes. Block dangerous commands.
+Before first dry-run, screen the Verify command and the Guard command (if set) for: rm -rf, fork bombs, curl|sh, embedded credentials, outbound writes. Block dangerous commands. A Guard runs every iteration, so it gets the same screen as Verify.
+
+## Protect the Scorer
+
+The Verify and Guard commands, and every file they run or read to produce the score (test files, benchmark scripts, fixtures, scorer configs), are the scorer. Never edit, modify or delete them during the loop. If a change in Phase 2 would touch the scorer, pick another change. A loop that rewrites its own scorer can "win" without improving anything.
 
 ## Establish Baseline (Iteration 0)
 
-1. Run Verify command → extract numeric metric
-2. Record as iteration 0 in TSV: `0\t{timestamp}\t{commit}\t{metric}\t0.0\t{guard}\t-\tbaseline\tinitial state`
-3. Create output directory: `autoresearch/loop-{YYMMDD}-{HHMM}/`
-4. Write TSV header: `# metric_direction: {direction}\niteration\ttimestamp\tcommit\tmetric\tdelta\tguard\tguard-metric\tstatus\tdescription`
+1. Create output directory: `autoresearch/loop-{YYMMDD}-{HHMM}/`
+2. Write TSV header: `# metric_direction: {direction}\niteration\ttimestamp\tcommit\tmetric\tdelta\tguard\tguard-metric\tstatus\tdescription`
+3. Run Verify command → extract numeric metric
+4. Measure noise: run Verify 2 more times on the unchanged code. Noise = the largest difference between the 3 results (0 if the metric is exact, for example a test count).
+5. Record as iteration 0 in TSV: `0\t{timestamp}\t{commit}\t{metric}\t0.0\t{guard}\t-\tbaseline\tinitial state (noise {noise})`
 
 ## Iteration Loop
 
@@ -88,8 +93,9 @@ For each iteration (1 to max_iterations, or unbounded):
 - Run Guard command. If fails → revert regardless of metric improvement
 
 ### Phase 6: Decide
-- **keep** — metric improved, guard passed → commit stays
-- **discard** — metric worsened → `git revert HEAD --no-edit`
+- **keep** — metric improved by more than the baseline noise, guard passed, scorer untouched → commit stays
+- **discard** — metric unchanged, worsened, or improved by no more than the noise → `git revert HEAD --no-edit`
+- **discard** — the change edited the scorer (Verify or Guard files) → `git revert HEAD --no-edit`
 - **crash** — verify/guard command failed → `git revert HEAD --no-edit`
 - **no-op** — no change made this iteration
 - **hook-blocked** — git hook blocked the commit

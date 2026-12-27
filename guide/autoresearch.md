@@ -46,13 +46,15 @@ Iterations: <N | unlimited — default: 25>
 
 ## What Happens Each Iteration
 
+Before the loop, the results folder and TSV header are created, then the baseline runs `Verify` 3 times. The spread between those runs is the noise: a later gain must be larger than it to count. Verify and Guard are screened for dangerous commands, and the loop never edits the files that produce the score.
+
 1. Read codebase, git history, and results log
 2. Pick highest-impact change based on prior results
 3. Make ONE atomic change — explainable in one sentence
 4. Commit (so rollback is always clean)
 5. Run `Verify`, extract the metric
 6. Run `Guard` (if set)
-7. Metric improved + guard passed → **keep** | Metric worse → `git revert` | Guard failed → rework (max 2 attempts)
+7. Metric improved by more than the baseline noise + guard passed → **keep** | Metric unchanged, worse, or within the noise → `git revert` | Guard failed → rework (max 2 attempts)
 8. Log result to TSV, move to next iteration
 
 ---
