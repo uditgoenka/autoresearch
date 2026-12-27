@@ -32,6 +32,15 @@ request_user_input (single batch):
   Q4 (Topics): "Focus on?" — architecture, API, database, testing, all
 If all provided → skip.
 
+## Check Mode (read-only)
+
+If Mode is `check`, do only this section, then stop. Check mode is read-only: write no files (no output directory, no TSV, no doc edits, no fixes, even without `--no-fix`) and make no commits. Skip Establish Baseline and the Iteration Loop.
+
+1. Scout codebase: file tree, imports/exports, existing docs (in `Scope` if given).
+2. Validate each existing doc against the code: descriptions accurate? Examples valid? Links work? Run doc linters if available, in a mode that does not rewrite files.
+3. List documentation gaps: undocumented files, outdated docs, missing READMEs.
+4. Print the report in the reply: docs checked, pass/fail per doc, issues found (file, problem, suggested fix), gaps. Suggest `Mode: update` to fix them.
+
 ## Establish Baseline
 
 1. Scout codebase: file tree, imports/exports, existing docs
@@ -49,7 +58,7 @@ If mode == summarize:
 
 ## Wiki Mode (no per-file loop)
 
-If mode == wiki: reuse Scout (Phase 1) + Analyze output, then generate a navigable `wiki/` knowledge base. Skip the init/update/check loop. Metric = `pages_generated / pages_planned × 100` (from manifest); size target 300 lines/page.
+If mode == wiki: reuse Scout (Phase 1) + Analyze output, then generate a navigable `wiki/` knowledge base. Skip the init/update loop. Metric = `pages_generated / pages_planned × 100` (from manifest); size target 300 lines/page.
 
 ### Module Discovery (priority order)
 1. `--modules` flag (explicit override, always wins; every path must resolve inside project root — reject escapes)
@@ -83,7 +92,7 @@ Cap 10 modules. If >10, group by top-level dir; if a group has >5 sub-modules, e
 ### Finish
 After each page is written, flip its manifest entry `pending`→`generated` (interrupt-safe). When all done, set `generation_status:"complete"`. Then run Phase 3 (Validate) with wiki path swap: replace `docs/` with `wiki/` (`ls wiki/*.md wiki/modules/*.md 2>/dev/null`), use maxLoc 300. Output: `✓ Wiki: [N] modules, [M] pages generated`.
 
-## Iteration Loop (init/update/check modes)
+## Iteration Loop (init/update modes)
 
 ### Phase 1: Scout
 - Scan for documentation gaps
