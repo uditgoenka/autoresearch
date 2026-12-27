@@ -1,0 +1,308 @@
+#!/usr/bin/env bash
+# Seeded property and fuzz checks for the hook guards and the Pi port.
+# Every run prints its seed. Replay one with:
+#   PROP_SEED=<seed> PROP_CASES=<n> bash tests/test-properties.sh
+set -uo pipefail
+
+for ar_var in $(compgen -v AR_DISABLE_ || true); do unset "$ar_var"; done
+unset AR_NOTIFY_WEBHOOK
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+HOOKS_DIR="$REPO_ROOT/.claude/hooks/autoresearch"
+PI_EXT="$REPO_ROOT/pi-extension"
+PROPS="$SCRIPT_DIR/properties/scout-props.cjs"
+
+SEED="${PROP_SEED:-20261227}"
+CASES="${PROP_CASES:-300}"
+export SEED CASES PROPS HOOKS_DIR
+printf 'Property seed: %s, cases per property: %s\n' "$SEED" "$CASES"
+
+PASS=0
+FAIL=0
+TOTAL=0
+
+# Reads "PASS|FAIL<TAB>name<TAB>cases<TAB>detail" lines from a property runner.
+record() {
+  local status name count detail
+  while IFS=$'\t' read -r status name count detail; do
+    [[ -z "$status" ]] && continue
+    TOTAL=$((TOTAL + 1))
+    if [[ "$status" == "PASS" ]]; then
+      PASS=$((PASS + 1))
+      printf '  PASS: %s (%s cases)\n' "$name" "$count"
+    else
+      FAIL=$((FAIL + 1))
+      printf '  FAIL: %s (case %s) — %s\n' "$name" "$count" "$detail"
+    fi
+  done
+}
+
+# A runner that crashes before its last line (DONE) counts as one more failure.
+expect_output() {
+  local label="$1" out="$2"
+  if ! grep -qx 'DONE' <<<"$out"; then
+    TOTAL=$((TOTAL + 1))
+    FAIL=$((FAIL + 1))
+    printf '  FAIL: %s did not run — %s\n' "$label" "$(printf '%s' "$out" | tail -3 | tr '\n' ' ')"
+  fi
+  record <<<"$(grep -E '^(PASS|FAIL)'$'\t' <<<"$out")"
+}
+
+make_scout_project() {
+  local root="$1"
+  mkdir -p "$root/src" "$root/node_modules" "$root/secret-dir"
+  git -C "$root" init -q
+  printf 'secret-dir/\n' > "$root/.ckignore"
+}
+
+SCOUT_ROOT=$(mktemp -d)
+SCOUT_OTHER=$(mktemp -d)
+make_scout_project "$SCOUT_ROOT"
+export SCOUT_ROOT SCOUT_OTHER
+
+# ============================================================================
+printf '\n--- scout-block (Claude hook) path and cd properties ---\n'
+# ============================================================================
+
+out=$(cd "$SCOUT_ROOT" && node -e '
+const scout = require(process.env.HOOKS_DIR + "/scout-block.cjs");
+const root = process.env.SCOUT_ROOT;
+const ig = scout.loadCkIgnore(root);
+const adapter = {
+  extract: (command, cwd) => scout.extractPathTokens(command, cwd),
+  blocked: (command, cwd) => scout.extractPathTokens(command, cwd).some((token) => scout.checkPath(token, ig, root)),
+};
+for (const r of require(process.env.PROPS).run({ adapter, root, other: process.env.SCOUT_OTHER, seed: Number(process.env.SEED), cases: Number(process.env.CASES) })) {
+  process.stdout.write([r.failure ? "FAIL" : "PASS", "claude: " + r.name, r.count, r.failure || ""].join("\t") + "\n");
+}
+process.stdout.write("DONE\n");
+' </dev/null 2>&1)
+expect_output "claude scout properties" "$out"
+
+# ============================================================================
+printf '\n--- scout-block (Pi port) path and cd properties ---\n'
+# ============================================================================
+
+TSX=""
+if [[ -x "$REPO_ROOT/node_modules/.bin/tsx" ]]; then
+  TSX="$REPO_ROOT/node_modules/.bin/tsx"
+elif command -v tsx >/dev/null 2>&1; then
+  TSX="tsx"
+else
+  TSX="npx -y tsx@4"
+fi
+out=$(cd "$PI_EXT" && NODE_NO_WARNINGS=1 $TSX -e '
+import { extractPathTokens } from "./src/lib/paths.ts";
+import { checkBashCommand } from "./src/hooks/scout-block.ts";
+import { createRequire } from "node:module";
+const require = createRequire(process.cwd() + "/");
+const adapter = {
+  extract: (command: string, cwd: string) => extractPathTokens(command, cwd),
+  blocked: (command: string, cwd: string) => Boolean(checkBashCommand(command, cwd).block),
+};
+for (const r of require(process.env.PROPS!).run({ adapter, root: process.env.SCOUT_ROOT, other: process.env.SCOUT_OTHER, seed: Number(process.env.SEED), cases: Number(process.env.CASES) })) {
+  process.stdout.write([r.failure ? "FAIL" : "PASS", "pi: " + r.name, r.count, r.failure || ""].join("\t") + "\n");
+}
+process.stdout.write("DONE\n");
+' 2>&1)
+expect_output "pi scout properties" "$out"
+rm -rf "$SCOUT_ROOT" "$SCOUT_OTHER"
+
+# ============================================================================
+printf '\n--- session state save and read ---\n'
+# ============================================================================
+
+STATE_TMP=$(mktemp -d)
+out=$(TMPDIR="$STATE_TMP" TMP="$STATE_TMP" TEMP="$STATE_TMP" node -e '
+const fs = require("fs");
+const os = require("os");
+const assert = require("assert");
+const { spawn } = require("child_process");
+const utils = require(process.env.HOOKS_DIR + "/lib/ar-hook-utils.cjs");
+const { prng } = require(process.env.PROPS);
+const rand = prng(Number(process.env.SEED));
+const cases = Number(process.env.CASES);
+const emit = (ok, name, count, detail) => process.stdout.write([ok ? "PASS" : "FAIL", name, count, detail || ""].join("\t") + "\n");
+const chars = "abc xyz:/\\\"\u00e9\u4e2d\ud83d\ude00\n\t{}[]";
+const text = () => Array.from({ length: Math.floor(rand() * 12) }, () => chars[Math.floor(rand() * chars.length)]).join("");
+const value = (depth) => {
+  const r = rand();
+  if (depth > 2 || r < 0.25) return text();
+  if (r < 0.4) return Math.floor(rand() * 1e6) - 5e5;
+  if (r < 0.5) return rand() < 0.5;
+  if (r < 0.55) return null;
+  if (r < 0.75) return Array.from({ length: Math.floor(rand() * 4) }, () => value(depth + 1));
+  const o = {};
+  for (let i = Math.floor(rand() * 4); i > 0; i--) o[text() || "k"] = value(depth + 1);
+  return o;
+};
+
+let failure = null, n = 0;
+for (; n < cases && !failure; n++) {
+  const stdin = { session_id: rand() < 0.1 ? undefined : text() + n };
+  const state = { autoresearchActive: rand() < 0.5, iterationCount: Math.floor(rand() * 100), extra: value(0) };
+  try {
+    utils.saveSessionState(stdin, state);
+    assert.deepStrictEqual(utils.loadSessionState(stdin), state);
+  } catch (e) { failure = `session ${JSON.stringify(stdin.session_id)}: ${e.message.split("\n")[0]}`; }
+}
+emit(!failure, "session state: save then read gives the same state", n, failure);
+
+// A save that cannot replace the file throws and leaves no temp file behind.
+failure = null;
+for (n = 0; n < Math.max(10, cases / 10) && !failure; n++) {
+  const stdin = { session_id: "blocked-" + n + text() };
+  fs.mkdirSync(utils.sessionStatePath(stdin));
+  let threw = false;
+  try { utils.saveSessionState(stdin, { iterationCount: n }); } catch { threw = true; }
+  const left = fs.readdirSync(os.tmpdir()).filter((f) => /^ar-session-.*\.json\..+/.test(f));
+  if (!threw || left.length) failure = `threw=${threw} left=${left.join(" ")}`;
+  fs.rmdirSync(utils.sessionStatePath(stdin));
+}
+emit(!failure, "session state: a failed save throws and leaves no temp file", n, failure);
+
+// Windows refuses to replace a file another process has open. Fake that lock in-process,
+// so every platform runs the retry: k lock errors, then the rename works.
+const realRename = fs.renameSync;
+const leftFor = (stdin) => {
+  const prefix = require("path").basename(utils.sessionStatePath(stdin)) + ".";
+  return fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(prefix));
+};
+failure = null;
+for (n = 0; n < Math.max(10, cases / 10) && !failure; n++) {
+  const stdin = { session_id: "locked-" + process.env.SEED + "-" + n };
+  const other = n % 5 === 0;
+  const k = other ? 1 : Math.floor(rand() * 13);
+  const lockCodes = ["EPERM", "EACCES", "EBUSY"];
+  let calls = 0, threw = false;
+  fs.renameSync = (from, to) => {
+    calls++;
+    if (calls <= k) throw Object.assign(new Error("rename failed"), { code: other ? "ENOSPC" : lockCodes[calls % 3] });
+    return realRename(from, to);
+  };
+  try { utils.saveSessionState(stdin, { iterationCount: n }); } catch { threw = true; }
+  fs.renameSync = realRename;
+  const wantThrow = other || k >= 10;
+  const wantCalls = other ? 1 : Math.min(k + 1, 10);
+  const left = leftFor(stdin);
+  const saved = !threw && utils.loadSessionState(stdin).iterationCount === n;
+  if (threw !== wantThrow || calls !== wantCalls || left.length || (!wantThrow && !saved)) {
+    failure = `k=${k} other=${other}: threw=${threw} calls=${calls} left=${left.join(" ")} saved=${saved}`;
+  }
+  try { fs.unlinkSync(utils.sessionStatePath(stdin)); } catch {}
+}
+emit(!failure, "session state: a locked file is retried up to 10 times, other errors are not", n, failure);
+
+// A reader holds the file for 20-60 ms; the save must wait it out, not give up at once.
+failure = null;
+for (n = 0; n < 5 && !failure; n++) {
+  const stdin = { session_id: "held-" + process.env.SEED + "-" + n };
+  const holdMs = 20 + Math.floor(rand() * 41);
+  const until = Date.now() + holdMs;
+  fs.renameSync = (from, to) => {
+    if (Date.now() < until) throw Object.assign(new Error("rename failed"), { code: "EPERM" });
+    return realRename(from, to);
+  };
+  try { utils.saveSessionState(stdin, { iterationCount: n }); }
+  catch (e) { failure = `held ${holdMs} ms: ${e.code}`; }
+  fs.renameSync = realRename;
+  try { fs.unlinkSync(utils.sessionStatePath(stdin)); } catch {}
+}
+emit(!failure, "session state: a save waits out a short lock", n, failure);
+
+// Parallel hooks: many writers and readers on one session file.
+const stdin = { session_id: "race-" + process.env.SEED };
+utils.saveSessionState(stdin, { iterationCount: 0 });
+const worker = `
+  const u = require(process.argv[1]);
+  const stdin = { session_id: process.argv[2] };
+  for (let i = 0; i < 40; i++) {
+    try { u.incrementCounter(stdin, "iterationCount"); u.loadSessionState(stdin); }
+    catch (e) { console.log("ERR " + e.message); process.exit(1); }
+  }`;
+const workers = 8;
+let done = 0, errors = [];
+for (let w = 0; w < workers; w++) {
+  const child = spawn(process.execPath, ["-e", worker, process.env.HOOKS_DIR + "/lib/ar-hook-utils.cjs", stdin.session_id], { stdio: ["ignore", "pipe", "pipe"] });
+  let outText = "";
+  child.stdout.on("data", (d) => { outText += d; });
+  child.stderr.on("data", (d) => { outText += d; });
+  child.on("close", (code) => {
+    if (code !== 0) errors.push(outText.trim().split("\n")[0]);
+    if (++done < workers) return;
+    const prefix = require("path").basename(utils.sessionStatePath(stdin)) + ".";
+    const leftovers = fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(prefix));
+    let final = null;
+    try { final = utils.loadSessionState(stdin); } catch (e) { errors.push("final read: " + e.message); }
+    emit(errors.length === 0, "session state: parallel writers and readers never see a broken file", workers * 40, errors[0]);
+    emit(leftovers.length === 0, "session state: no temp files left after parallel saves", workers * 40, leftovers.join(" "));
+    emit(final && final.iterationCount >= 1 && final.iterationCount <= workers * 40, "session state: final counter is a real count", workers * 40, JSON.stringify(final && final.iterationCount));
+    process.stdout.write("DONE\n");
+  });
+}
+' 2>&1)
+expect_output "session state properties" "$out"
+rm -rf "$STATE_TMP"
+
+# ============================================================================
+printf '\n--- hooks with malformed stdin (fuzz) ---\n'
+# ============================================================================
+
+FUZZ_HOME=$(mktemp -d)
+FUZZ_CWD=$(mktemp -d)
+out=$(cd "$FUZZ_CWD" && HOME="$FUZZ_HOME" TMPDIR="$FUZZ_HOME" node -e '
+const fs = require("fs");
+const path = require("path");
+const { spawnSync } = require("child_process");
+const { prng } = require(process.env.PROPS);
+const rand = prng(Number(process.env.SEED) + 7);
+const cases = Math.max(10, Math.floor(Number(process.env.CASES) / 10));
+const hooks = fs.readdirSync(process.env.HOOKS_DIR).filter((f) => f.endsWith(".cjs")).sort();
+const good = { session_id: "fuzz", prompt: "/autoresearch go", tool_name: "Bash", tool_input: { command: "cat run.log", file_path: "a.js" }, cwd: process.cwd() };
+const odd = [null, 0, -1, 1e308, true, "", "x", [], [1, "a"], {}, { command: 5 }, "\u0000", "a".repeat(5000)];
+const pick = (list) => list[Math.floor(rand() * list.length)];
+const mutate = () => {
+  const r = rand();
+  const json = JSON.stringify(good);
+  if (r < 0.15) return json.slice(0, Math.floor(rand() * json.length));
+  if (r < 0.25) return Array.from({ length: Math.floor(rand() * 80) }, () => String.fromCharCode(Math.floor(rand() * 0x2fff))).join("");
+  if (r < 0.3) return pick(["", "null", "[]", "1", "\"str\"", "{", "}", "{\"a\":", "\ufeff{}"]);
+  const copy = JSON.parse(json);
+  for (let k = 1 + Math.floor(rand() * 3); k > 0; k--) {
+    const target = rand() < 0.4 && copy.tool_input && typeof copy.tool_input === "object" ? copy.tool_input : copy;
+    const key = pick(Object.keys(target).concat(["tool_input", "session_id", "prompt", "extra"]));
+    target[key] = structuredClone(pick(odd));
+    if (rand() < 0.1) delete copy.tool_input;
+  }
+  return JSON.stringify(copy);
+};
+let checked = 0;
+for (const hook of hooks) {
+  let failure = null, n = 0;
+  for (; n < cases && !failure; n++) {
+    const input = mutate();
+    const r = spawnSync(process.execPath, [path.join(process.env.HOOKS_DIR, hook)], { input, encoding: "utf8", timeout: 15000 });
+    checked++;
+    if (r.error) { failure = `${r.error.code} for ${JSON.stringify(input).slice(0, 80)}`; break; }
+    if (![0, 2].includes(r.status)) failure = `exit ${r.status} for ${JSON.stringify(input).slice(0, 80)}: ${r.stderr.split("\n")[0]}`;
+    else if (r.stdout.trim()) { try { JSON.parse(r.stdout); } catch { failure = `stdout is not JSON for ${JSON.stringify(input).slice(0, 80)}`; } }
+    if (!failure && r.status === 2 && !r.stderr.startsWith("BLOCKED")) failure = `exit 2 without a block reason for ${JSON.stringify(input).slice(0, 80)}`;
+  }
+  process.stdout.write([failure ? "FAIL" : "PASS", `fuzz: ${hook} handles malformed stdin`, n, failure || ""].join("\t") + "\n");
+}
+process.stdout.write("DONE\n");
+' 2>&1)
+expect_output "malformed stdin fuzz" "$out"
+rm -rf "$FUZZ_HOME" "$FUZZ_CWD"
+
+# ============================================================================
+# Summary
+# ============================================================================
+
+printf '\n=== Results: %d/%d passed (seed %s) ===' "$PASS" "$TOTAL" "$SEED"
+if [[ "$FAIL" -gt 0 ]]; then
+  printf ' (%d FAILED)\n' "$FAIL"
+  exit 1
+fi
+printf ' (all passed)\n'

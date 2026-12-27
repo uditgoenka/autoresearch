@@ -650,6 +650,12 @@ assert_contains "Guardrail unavailable" "iteration-context: corrupt session stat
 
 # Hooks run in parallel, so a save must swap the state file in whole: a reader that
 # already opened it keeps the complete old state instead of a truncated file.
+# Windows refuses to replace a file while any handle to it is open, and this reader
+# holds its handle in the same process for the whole save, so no save can finish
+# there. The cross-process check below covers Windows instead.
+if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32 ]]; then
+  printf '  NOTE: same-process open-handle check does not apply on Windows\n'
+else
 TOTAL=$((TOTAL + 1))
 if node -e '
   const fs = require("fs");
@@ -665,6 +671,62 @@ if node -e '
   PASS=$((PASS + 1))
 else
   printf '  FAIL: session state: save never exposes a partial file\n'
+  FAIL=$((FAIL + 1))
+fi
+fi
+
+# Another hook process may have the state file open for a moment (a read, or a virus
+# scan on Windows). The save must wait for it, and that reader still sees whole JSON.
+TOTAL=$((TOTAL + 1))
+if node -e '
+  const { spawn } = require("child_process");
+  const u = require(process.argv[1]);
+  const stdin = { session_id: "brief-reader" };
+  u.saveSessionState(stdin, { iterationCount: 1 });
+  const reader = spawn(process.execPath, ["-e", `
+    const fs = require("fs");
+    const fd = fs.openSync(process.argv[1], "r");
+    process.stdout.write("open\\n");
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+    const seen = JSON.parse(fs.readFileSync(fd, "utf8")).iterationCount;
+    fs.closeSync(fd);
+    process.stdout.write("seen " + seen + "\\n");
+  `, u.sessionStatePath(stdin)]);
+  let out = "";
+  reader.stdout.on("data", (chunk) => {
+    out += chunk;
+    if (out === "open\n") u.saveSessionState(stdin, { iterationCount: 2 });
+  });
+  reader.on("close", (code) => {
+    process.exit(code === 0 && out === "open\nseen 1\n" && u.loadSessionState(stdin).iterationCount === 2 ? 0 : 1);
+  });
+' "$HOOKS_DIR/lib/ar-hook-utils.cjs"; then
+  printf '  PASS: session state: save waits for a reader in another process\n'
+  PASS=$((PASS + 1))
+else
+  printf '  FAIL: session state: save waits for a reader in another process\n'
+  FAIL=$((FAIL + 1))
+fi
+
+# A save that cannot finish must not leave its temp file behind in the temp folder.
+TOTAL=$((TOTAL + 1))
+SAVE_FAIL_TMP="$TEMP_DIR/save-fail"
+mkdir -p "$SAVE_FAIL_TMP"
+if TMPDIR="$SAVE_FAIL_TMP" TEMP="$SAVE_FAIL_TMP" TMP="$SAVE_FAIL_TMP" node -e '
+  const fs = require("fs");
+  const path = require("path");
+  const u = require(process.argv[1]);
+  const stdin = { session_id: "save-fails" };
+  fs.mkdirSync(u.sessionStatePath(stdin));
+  let threw = false;
+  try { u.saveSessionState(stdin, { iterationCount: 1 }); } catch { threw = true; }
+  const left = fs.readdirSync(path.dirname(u.sessionStatePath(stdin))).filter((f) => f.includes(".json."));
+  process.exit(threw && left.length === 0 ? 0 : 1);
+' "$HOOKS_DIR/lib/ar-hook-utils.cjs"; then
+  printf '  PASS: session state: a failed save leaves no temp file\n'
+  PASS=$((PASS + 1))
+else
+  printf '  FAIL: session state: a failed save leaves no temp file\n'
   FAIL=$((FAIL + 1))
 fi
 
@@ -1164,6 +1226,93 @@ else
   printf '  FAIL: ignore patterns (got %s)\n' "$IGNORE_OUT"
   FAIL=$((FAIL + 1))
 fi
+
+# ============================================================================
+# Test: git errors stay out of the terminal outside a git repository
+# ============================================================================
+
+printf '\n--- Testing git errors outside a repository ---\n'
+
+NOGIT_DIR=$(mktemp -d)
+(
+  cd "$NOGIT_DIR"
+  run_hook "session-init.cjs" '{"session_id":"nogit-init"}'
+  printf '%s' "$STDERR" > "$NOGIT_DIR/.init-stderr"
+  printf '%s' "$EXIT_CODE" > "$NOGIT_DIR/.init-exit"
+  run_hook "simplify-gate.cjs" '{"session_id":"nogit-gate","prompt":"/autoresearch ship it"}'
+  printf '%s' "$STDERR" > "$NOGIT_DIR/.gate-stderr"
+  printf '%s' "$EXIT_CODE" > "$NOGIT_DIR/.gate-exit"
+)
+for nogit_hook in init gate; do
+  TOTAL=$((TOTAL + 1))
+  nogit_lines=$(wc -l < "$NOGIT_DIR/.$nogit_hook-stderr" | tr -d ' ')
+  nogit_exit=$(cat "$NOGIT_DIR/.$nogit_hook-exit")
+  if [[ ! -s "$NOGIT_DIR/.$nogit_hook-stderr" && "$nogit_exit" == "0" ]]; then
+    printf '  PASS: %s: no stderr outside a git repository\n' "$nogit_hook"
+    PASS=$((PASS + 1))
+  else
+    printf '  FAIL: %s: printed %s stderr lines (exit %s) outside a git repository\n' "$nogit_hook" "$nogit_lines" "$nogit_exit"
+    FAIL=$((FAIL + 1))
+  fi
+done
+rm -rf "$NOGIT_DIR"
+
+# ============================================================================
+# Test: scout-block follows cd and allows log files
+# ============================================================================
+
+printf '\n--- Testing scout-block cd tracking and log files ---\n'
+
+SCOUT_PROJ=$(mktemp -d)
+mkdir -p "$SCOUT_PROJ/src" "$SCOUT_PROJ/secret-dir" "$SCOUT_PROJ/node_modules"
+git -C "$SCOUT_PROJ" init -q
+printf 'secret-dir/\n/vault/\n' > "$SCOUT_PROJ/.ckignore"
+SCOUT_OTHER=$(mktemp -d)
+(cd "$SCOUT_PROJ" && activate_run scout-cd)
+
+scout_case() {
+  local expected="$1" command="$2" json
+  json=$(node -e 'process.stdout.write(JSON.stringify({session_id:"scout-cd",tool_name:"Bash",tool_input:{command:process.argv[1]}}))' "$command")
+  pushd "$SCOUT_PROJ" >/dev/null
+  run_hook "scout-block.cjs" "$json"
+  popd >/dev/null
+  assert_exit "$expected" "scout-block: exit $expected for: $command"
+}
+
+scout_case 0 'npm test > test.log'
+scout_case 0 'cat run.log'
+scout_case 0 'tail -3 logs/app.log'
+scout_case 0 "cd $SCOUT_OTHER && tail -3 ../run.log"
+scout_case 0 'cd node_modules && cat ../src/a.js'
+scout_case 2 'cd node_modules && cat x.js'
+scout_case 2 'cd src && cat ../node_modules/a.js'
+scout_case 2 'cd dist && cat main.js'
+scout_case 2 'cd src; cd ../secret-dir && cat a.txt'
+scout_case 2 "cd $SCOUT_OTHER && cat $SCOUT_PROJ/node_modules/a.js"
+scout_case 2 'cd "$HOME" && cat node_modules/a.js'
+scout_case 2 'cat secret-dir/a.txt'
+scout_case 2 'cd node_modules && cd lodash && cat index.js'
+scout_case 0 'cd node_modules && cd - && cat index.js'
+scout_case 2 'pushd node_modules && cat index.js'
+scout_case 2 'cd -P node_modules && cat index.js'
+scout_case 2 "cd $SCOUT_OTHER || cat node_modules/a.js"
+# /vault/ is anchored to the project root, so only the start folder sees it.
+scout_case 2 'cd src || cat vault/key.txt'
+
+pushd "$SCOUT_PROJ" >/dev/null
+run_hook "scout-block.cjs" '{"session_id":"scout-cd","tool_name":"Read","tool_input":{"file_path":"debug.log"}}'
+popd >/dev/null
+assert_exit 0 "scout-block: Read of a .log file is allowed"
+
+TOTAL=$((TOTAL + 1))
+if ! grep -qx '\*\.log' "$HOOKS_DIR/.ckignore" && grep -qx 'node_modules/' "$HOOKS_DIR/.ckignore"; then
+  printf '  PASS: .ckignore template keeps node_modules/ and no longer lists *.log\n'
+  PASS=$((PASS + 1))
+else
+  printf '  FAIL: .ckignore template still lists *.log or lost node_modules/\n'
+  FAIL=$((FAIL + 1))
+fi
+rm -rf "$SCOUT_PROJ" "$SCOUT_OTHER"
 
 # ============================================================================
 # Summary
