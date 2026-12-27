@@ -46,6 +46,8 @@ const SESSION_INIT = "session-init";
 function resolveGitRoot(cwd: string): string {
   try {
     return execSync("git rev-parse --show-toplevel", {
+      // By default execSync copies git's stderr to the terminal; failing outside a repository is expected.
+      stdio: ["ignore", "pipe", "ignore"],
       encoding: "utf8",
       timeout: 5000,
       cwd,
@@ -58,6 +60,7 @@ function resolveGitRoot(cwd: string): string {
 function resolveGitBranch(cwd: string): string {
   try {
     return execSync("git rev-parse --abbrev-ref HEAD", {
+      stdio: ["ignore", "pipe", "ignore"],
       encoding: "utf8",
       timeout: 5000,
       cwd,

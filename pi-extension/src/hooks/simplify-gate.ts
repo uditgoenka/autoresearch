@@ -43,6 +43,7 @@ function hasShippingVerb(prompt: string): boolean {
 
 function pendingLoc(cwd: string): number {
   const diff = execSync("git diff HEAD --numstat", {
+    stdio: ["ignore", "pipe", "ignore"],
     encoding: "utf8",
     timeout: 5000,
     cwd,
@@ -60,6 +61,7 @@ function pendingLoc(cwd: string): number {
       );
     }, 0);
   const untracked = execSync("git ls-files --others --exclude-standard -z", {
+    stdio: ["ignore", "pipe", "ignore"],
     encoding: "utf8",
     timeout: 5000,
     cwd,
