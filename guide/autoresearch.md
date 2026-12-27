@@ -213,7 +213,9 @@ gets it out:
 1. Take the best commit so far (the incumbent) and protect it.
 2. Start K fresh agents from it (default 4) that see only the files and the results TSV, not the leader's
    reasoning.
-3. Run each for a small budget (about 6% of the total), keep the best, and let that branch lead.
+3. Run each for a small budget (about 6% of the total), keep the best, and let that branch lead. A branch
+   only beats the incumbent with a gain larger than the baseline noise, and a branch that edits the scorer
+   (Verify, Guard, or a file they run or read) cannot win.
 
 Rounds run on a fixed schedule, at 33% and 66% of the iteration budget, plus early when 5 iterations pass with
 no `keep`. The paper found plateau-triggered rounds fire too late: small gains keep resetting the stall clock.

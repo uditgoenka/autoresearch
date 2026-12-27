@@ -88,7 +88,8 @@ the next scheduled one, so the total number of rounds does not grow.
    guided branch. See Advisor below.
 4. **Flush: what a branch is told.**
    - Give it: Goal, Scope, Metric, Direction, Verify, Guard, its iteration budget, the path of the results TSV,
-     and the rule that the incumbent tag is protected.
+     the baseline noise (from the iteration 0 row), the rule that the incumbent tag is protected, and the rule
+     that it must never edit the scorer (the Verify and Guard commands and every file they run or read).
    - A guided branch also gets its assigned experiment. Its first iteration tests that experiment. If it is
      kept, later iterations build on it; if not, the branch continues freely for the rest of its budget.
    - Do not give it: the leader's hypotheses, plans, ranking of ideas, or a summary of the conversation. The
@@ -99,8 +100,13 @@ the next scheduled one, so the total number of rounds does not grow.
      paper, explicit experiment assignments helped.
 5. **Each branch runs the core loop** (Phases 1–7) on its own branch, and returns its best metric and its kept
    commits.
-6. **Select.** The branch with the best metric wins. On a tie with the incumbent, the branch still wins,
-   because its context is fresh.
+6. **Select.** Judge each branch by the same rules as Phase 6 of the core loop.
+   - A branch that edited the scorer cannot win, whatever its metric.
+   - A branch beats the incumbent only when its gain is larger than the baseline noise.
+     A gain within the noise is not a gain: it counts as a tie.
+   - Of the other branches, the one with the best metric wins.
+     On a tie with the incumbent, the branch still wins, because its context is fresh.
+   - If every branch edited the scorer, no branch wins and the current leader continues.
    - Bring the winner's kept commits onto the loop branch (fast-forward or cherry-pick). Discard the other
      branches and remove their worktrees.
    - If no branch beat the incumbent, the loop branch stays at the incumbent, and the winner's context still
