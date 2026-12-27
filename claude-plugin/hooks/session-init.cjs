@@ -18,7 +18,7 @@ const SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 function resolveGitRoot() {
   try {
-    return execSync('git rev-parse --show-toplevel', { encoding: 'utf8', timeout: 5000 }).trim();
+    return execSync('git rev-parse --show-toplevel', { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return process.cwd();
   }
@@ -26,7 +26,7 @@ function resolveGitRoot() {
 
 function resolveGitBranch() {
   try {
-    return execSync('git rev-parse --abbrev-ref HEAD', { encoding: 'utf8', timeout: 5000 }).trim();
+    return execSync('git rev-parse --abbrev-ref HEAD', { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return '';
   }
