@@ -29,23 +29,28 @@ before() { [[ "$1" -gt 0 && "$2" -gt 0 && "$1" -lt "$2" ]]; }
 
 for root in .claude/commands claude-plugin/commands; do
   LOOP="$REPO_ROOT/$root/autoresearch.md"
+  if [[ ! -f "$LOOP" ]]; then fail "$root/autoresearch.md exists"; continue; fi
 
   printf '\n--- %s: main loop ---\n' "$root"
 
   baseline=$(section "$LOOP" "## Establish Baseline (Iteration 0)")
   decide=$(section "$LOOP" "### Phase 6: Decide")
-  check "baseline measures the noise of Verify" has "$baseline" 'noise'
-  check "keep needs a gain larger than the noise" has "$decide" 'keep.*noise|noise.*keep'
-  check "an unchanged metric is discarded" has "$decide" 'unchanged.*discard|discard.*unchanged'
+  check "baseline measures the noise of Verify" has "$baseline" 'run Verify 2 more times on the unchanged code'
+  check "keep needs a gain larger than the noise" has "$decide" 'keep\*\* — metric improved by more than the baseline noise'
+  check "an unchanged metric is discarded" has "$decide" 'discard\*\* — metric unchanged'
+  check "a gain within the noise is discarded" has "$decide" 'discard\*\* — [^→]*improved by no more than the noise'
 
   scorer=$(section "$LOOP" "## Protect the Scorer")
-  check "scorer files are named before the loop" has "$scorer" 'Verify.*Guard|Guard.*Verify'
+  check "Verify and Guard files are the scorer" has "$scorer" 'Verify and Guard commands, and every file they run or read [^.]*are the scorer'
+  check "scorer files are named before the loop" \
+    before "$(line_of "$LOOP" '## Protect the Scorer')" "$(line_of "$LOOP" '## Iteration Loop')"
   check "the loop never edits scorer files" has "$scorer" 'never (edit|modify|change)'
-  check "a change to a scorer file is discarded" has "$decide" 'scorer'
+  check "a change to a scorer file is discarded" has "$decide" 'discard\*\* — the change edited the scorer'
 
-  screen=$(section "$LOOP" "## Verify and Guard Safety Screen")
-  check "safety screen covers Guard" has "$screen" 'Guard'
-  check "safety screen still covers Verify" has "$screen" 'Verify'
+  # Body only: the heading itself names Verify and Guard.
+  screen=$(section "$LOOP" "## Verify and Guard Safety Screen" | tail -n +2)
+  check "safety screen covers Guard" has "$screen" 'the Guard command \(if set\)'
+  check "safety screen still covers Verify" has "$screen" 'screen the Verify command'
 
   check "results folder is created before the baseline row" \
     before "$(line_of "$LOOP" 'Create output directory: `autoresearch/loop-')" "$(line_of "$LOOP" 'Record as iteration 0')"
