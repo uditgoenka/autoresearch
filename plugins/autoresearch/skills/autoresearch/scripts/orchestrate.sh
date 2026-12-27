@@ -29,8 +29,9 @@ classify() {
   # Compounds that should still match (debug, hotfix, rebuild) are listed by name.
 
   # Security/hardening — above build because "secure" is higher stakes than "add".
-  # "secur" covers secure, security and securing. A bare "audit" stays out: docs audits are not security work.
-  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])(secur|insecure|harden|vuln|owasp|cves?([^[:alnum:]_]|$)|lock ?down([^[:alnum:]_]|$))'; then
+  # Whole words only for secure/security, so "securities" (finance) stays out.
+  # A bare "audit" stays out too: docs audits are not security work.
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])((secur(e|ed|es|ely|ing|ity)|cves?|lock(ed|ing|s)?[ -]?down)([^[:alnum:]_]|$)|insecure|harden|vuln|owasp)'; then
     echo "harden"; return 0
   fi
 

@@ -152,7 +152,8 @@ const words = ["fix", "prefix", "bug", "debug", "broken", "ship", "release", "de
   "decide", "approach", "secure", "harden", "vuln", "audit", "auditor", "check", "the", "login", "page", "api", "admin",
   "lock", "down", "lockdown", "sec", "cv", "cves", "sector", "unsecured", "docker", "scan", "review", "run", "a", "for",
   "payment", "endpoints", "top", "10", "issues", "-", "/", "2024", "clock", "knock"];
-const security = ["security", "SECURITY", "Security", "OWASP", "owasp", "CVE-2024-3094", "cve", "lock down", "lockdown"];
+const security = ["security", "SECURITY", "Security", "OWASP", "owasp", "CVE-2024-3094", "cve", "lock down", "lockdown",
+  "lock-down", "locked down"];
 const lines = [];
 const total = Number(process.env.CASES);
 for (let i = 0; i < total; i++) {
@@ -169,15 +170,15 @@ process.stdout.write(lines.join("\n") + "\n");
 
 LABELS=" harden fix-broken ship-ready what-to-build build-feature optimize-metric document decide-design explore "
 label_fail="" same_fail="" sec_fail="" case_fail=""
-plain_n=0 sec_n=0
+plain_n=0 sec_n=0 plain_skip=0
 while IFS=$'\t' read -r kind goal; do
   [[ -z "$goal" ]] && continue
   got=$(bash "$ORCH" classify "$goal")
   [[ "$LABELS" == *" $got "* ]] || label_fail="${label_fail:-$goal -> $got}"
   lower=$(printf '%s' "$goal" | tr '[:upper:]' '[:lower:]')
   if [[ "$kind" == "plain" ]]; then
+    if [[ "$lower" =~ (^|[^[:alnum:]_])(secur|owasp|cve|lock(ed)?[\ -]?down) ]]; then plain_skip=$((plain_skip + 1)); continue; fi
     plain_n=$((plain_n + 1))
-    if [[ "$lower" =~ (^|[^[:alnum:]_])(secur|owasp|cve|lock\ down|lockdown) ]]; then continue; fi
     before=$(classify_before "$goal")
     [[ "$got" == "$before" ]] || same_fail="${same_fail:-$goal -> $got, was $before}"
     upper=$(printf '%s' "$goal" | tr '[:lower:]' '[:upper:]')
@@ -187,6 +188,12 @@ while IFS=$'\t' read -r kind goal; do
     [[ "$got" == "harden" ]] || sec_fail="${sec_fail:-$goal -> $got}"
   fi
 done <<<"$GOALS"
+
+# A failed generator must not pass with zero cases.
+want_goals=$((CASES + (CASES + 2) / 3))
+if [[ "$((plain_n + sec_n + plain_skip))" -ne "$want_goals" ]]; then
+  label_fail="${label_fail:-generated $((plain_n + sec_n + plain_skip)) goals, want $want_goals}"
+fi
 
 record <<<"$(
   printf '%s\tclassify: every goal gets one of the 9 labels\t%s\t%s\n' "$([[ -z "$label_fail" ]] && echo PASS || echo FAIL)" "$((plain_n + sec_n))" "$label_fail"

@@ -43,7 +43,11 @@ for root in .claude/commands claude-plugin/commands; do
   LEARN="$REPO_ROOT/$root/autoresearch/learn.md"
   FIX="$REPO_ROOT/$root/autoresearch/fix.md"
   DEBUG="$REPO_ROOT/$root/autoresearch/debug.md"
-  if [[ ! -f "$LOOP" ]]; then fail "$root/autoresearch.md exists"; continue; fi
+  missing=0
+  for f in "$LOOP" "$SHIP" "$LEARN" "$FIX" "$DEBUG"; do
+    if [[ ! -f "$f" ]]; then fail "${f#"$REPO_ROOT"/} exists"; missing=1; fi
+  done
+  [[ "$missing" -eq 1 ]] && continue
 
   printf '\n--- %s: main loop ---\n' "$root"
 
@@ -85,7 +89,7 @@ for root in .claude/commands claude-plugin/commands; do
   check "check mode makes no commits" has "$checkmode" 'no commit|not commit'
   check "check mode section comes before the baseline" \
     before "$(line_of "$LEARN" '## Check Mode (read-only)')" "$(line_of "$LEARN" '## Establish Baseline')"
-  check "the writing loop no longer runs in check mode" has "$(grep -F '## Iteration Loop' "$LEARN")" '\(init/update modes\)'
+  check "check mode skips the baseline and the loop" has "$checkmode" 'Skip Establish Baseline and the Iteration Loop\.'
 
   printf '\n--- %s: fix --category ---\n' "$root"
   check "fix baseline counts only the chosen category" has "$(section "$FIX" "## Establish Baseline (Iteration 0)")" '--category'

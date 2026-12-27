@@ -122,7 +122,8 @@ printf '\n--- classify: security goals pick the security path ---\n'
 
 for security_goal in "run a security audit" "security review of the payment API" \
   "check for OWASP top 10 issues" "scan dependencies for CVE-2024-3094" \
-  "lock down the admin endpoints" "Run A Security Audit"; do
+  "lock down the admin endpoints" "Run A Security Audit" "lockdown the admin endpoints" \
+  "lock-down the admin endpoints" "keep the admin endpoints locked down" "secured login page"; do
   run_classify "$security_goal"
   assert_eq "harden" "$C_OUT" "classify: '$security_goal' → harden"
 done
@@ -132,6 +133,9 @@ run_classify "audit the docs for broken links"
 assert_eq "fix-broken"     "$C_OUT" "classify: 'audit ... broken' stays fix-broken"
 run_classify "audit the docs"
 assert_eq "document"       "$C_OUT" "classify: 'audit the docs' stays document"
+# A finance word that starts with "secur" is not a security goal.
+run_classify "summarize the securities filings"
+assert_eq "explore"        "$C_OUT" "classify: 'securities' is not a security word"
 run_classify "speed up the clock"
 assert_eq "explore"        "$C_OUT" "classify: 'clock' is not 'lock down'"
 run_classify "lock downstream deps to exact versions"
