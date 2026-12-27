@@ -81,9 +81,10 @@ for root in .claude/commands claude-plugin/commands; do
     before "$(line_of "$SHIP" '## Rollback (runs first)')" "$(line_of "$SHIP" '## Setup')"
   check "rollback skips the ship phases" has "$rollback" 'skip.*phase|stop.*phase|do not run.*phase'
   check "rollback with no ship log changes nothing" has "$rollback" 'no ship log|nothing to roll back'
-  check "rollback writes the ROLLBACK handoff before it stops" has "$rollback" 'handoff\.json[^.]*status `ROLLBACK`'
+  check "rollback writes the ROLLBACK handoff before it stops" has "$rollback" 'Before you stop, write handoff\.json[^.]*status `ROLLBACK`'
+  check "rollback --dry-run writes the DRY_RUN handoff" has "$rollback" 'status `ROLLBACK` \(`DRY_RUN` with `--dry-run`\)'
   check "rollback --dry-run only shows the action and its reversal" \
-    has "$rollback" '`--dry-run`[^.]*show the action and its reversal[^.]*change nothing'
+    has "$rollback" '`--dry-run`[^.]*show the action and its reversal[^.]*change nothing[^.]*stop here, even with `--auto`'
   check "rollback --dry-run stops before the reversal" \
     before "$(line_of "$SHIP" 'With `--dry-run`, show the action')" "$(line_of "$SHIP" 'Reverse it (revert PR')"
 
