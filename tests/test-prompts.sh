@@ -21,7 +21,7 @@ section() {
   ' "$1"
 }
 
-# One numbered step: from the line that starts with the prefix (after indent) to the next top-level step.
+# One numbered step: from the line that starts with the prefix to the next top-level step, joined into one line.
 step() {
   awk -v want="$2" '
     index($0, want) == 1 { on = 1; print; next }
@@ -34,6 +34,7 @@ step() {
 line_of() { grep -nF -- "$2" "$1" | head -1 | cut -d: -f1 | grep . || echo 0; }
 
 has() { printf '%s' "$1" | grep -qiE -- "$2"; }
+nonempty() { [[ -n "$1" ]]; }
 before() { [[ "$1" -gt 0 && "$2" -gt 0 && "$1" -lt "$2" ]]; }
 
 for root in .claude/commands claude-plugin/commands; do
@@ -70,17 +71,25 @@ for root in .claude/commands claude-plugin/commands; do
   FORK="$REPO_ROOT/${root%/commands}/skills/autoresearch/references/fork-and-flush.md"
   if [[ ! -f "$FORK" ]]; then fail "${FORK#"$REPO_ROOT"/} exists"; continue; fi
   flush=$(step "$FORK" '4. **Flush')
-  select=$(step "$FORK" '6. **Select')
-  check "a branch is told the baseline noise" has "$flush" 'Give it:[^-]*the baseline noise'
-  check "a branch is told never to edit the scorer" has "$flush" 'Give it:[^-]*never edit[^-]*scorer'
-  check "a branch gain within the noise is not a gain" has "$select" 'gain within the (baseline )?noise is not a gain'
-  check "a branch that edited the scorer cannot win" has "$select" 'edited the scorer[^.]*cannot win'
-  check "a tie with the incumbent still hands over the lead" has "$select" 'On a tie with the incumbent, the branch still wins'
+  select_step=$(step "$FORK" '6. **Select')
+  check "step 4 (Flush) is found" nonempty "$flush"
+  check "step 6 (Select) is found" nonempty "$select_step"
+  check "a branch is told the baseline noise" has "$flush" '- Give it:[^-]*the baseline noise'
+  check "a branch is told never to edit the scorer" has "$flush" '- Give it:[^-]*never edit[^-]*scorer'
+  check "a branch gain within the noise is not a gain" has "$select_step" 'gain within the (baseline )?noise is not a gain'
+  check "a branch that edited the scorer cannot win" has "$select_step" 'edited the scorer[^.]*cannot win'
+  check "a tie still hands the branch the lead" has "$select_step" 'On a tie with the incumbent, the branch still wins'
 done
 
 printf '\n--- guide: fork-and-flush ---\n'
-guide_fork=$(section "$REPO_ROOT/guide/autoresearch.md" "## Getting Unstuck: Fork-and-Flush")
-check "guide: branches must beat the noise and keep the scorer" has "$guide_fork" 'noise[^.]*scorer|scorer[^.]*noise'
+GUIDE="$REPO_ROOT/guide/autoresearch.md"
+if [[ -f "$GUIDE" ]]; then
+  guide_fork=$(section "$GUIDE" "## Getting Unstuck: Fork-and-Flush" | tr '\n' ' ')
+  check "guide: a branch must beat the baseline noise" has "$guide_fork" 'only beats the incumbent with a gain larger than the baseline noise'
+  check "guide: a branch that edits the scorer cannot win" has "$guide_fork" 'edits the scorer[^.]*cannot win'
+else
+  fail "guide/autoresearch.md exists"
+fi
 
 printf '\n=== Results: %d/%d passed ===' "$PASS" "$TOTAL"
 if [[ "$FAIL" -gt 0 ]]; then printf ' (%d FAILED)\n' "$FAIL"; exit 1; else printf ' (all passed)\n'; exit 0; fi
