@@ -81,6 +81,11 @@ for root in .claude/commands claude-plugin/commands; do
     before "$(line_of "$SHIP" '## Rollback (runs first)')" "$(line_of "$SHIP" '## Setup')"
   check "rollback skips the ship phases" has "$rollback" 'skip.*phase|stop.*phase|do not run.*phase'
   check "rollback with no ship log changes nothing" has "$rollback" 'no ship log|nothing to roll back'
+  check "rollback writes the ROLLBACK handoff before it stops" has "$rollback" 'handoff\.json[^.]*status `ROLLBACK`'
+  check "rollback --dry-run only shows the action and its reversal" \
+    has "$rollback" '`--dry-run`[^.]*show the action and its reversal[^.]*change nothing'
+  check "rollback --dry-run stops before the reversal" \
+    before "$(line_of "$SHIP" 'With `--dry-run`, show the action')" "$(line_of "$SHIP" 'Reverse it (revert PR')"
 
   printf '\n--- %s: learn check mode ---\n' "$root"
   checkmode=$(section "$LEARN" "## Check Mode (read-only)")
@@ -117,6 +122,10 @@ for root in .claude/commands claude-plugin/commands; do
   check "a branch that edited the scorer cannot win" has "$select_step" 'edited the scorer[^.]*cannot win'
   check "a tie still hands the branch the lead" has "$select_step" 'On a tie with the incumbent, the branch still wins'
 done
+
+printf '\n--- guide: ship --rollback ---\n'
+guide_rollback=$(section "$REPO_ROOT/guide/autoresearch-ship.md" "### Rollback")
+check "guide: rollback --dry-run changes nothing" has "$guide_rollback" '`--dry-run`[^.]*(changes nothing|change nothing)'
 
 printf '\n--- guide: fork-and-flush ---\n'
 GUIDE="$REPO_ROOT/guide/autoresearch.md"
