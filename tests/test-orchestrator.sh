@@ -123,7 +123,8 @@ printf '\n--- classify: security goals pick the security path ---\n'
 for security_goal in "run a security audit" "security review of the payment API" \
   "check for OWASP top 10 issues" "scan dependencies for CVE-2024-3094" \
   "lock down the admin endpoints" "Run A Security Audit" "lockdown the admin endpoints" \
-  "lock-down the admin endpoints" "keep the admin endpoints locked down" "secured login page"; do
+  "lock-down the admin endpoints" "keep the admin endpoints locked down" "secured login page" \
+  "securing the API" "fix insecure headers" "update security_headers"; do
   run_classify "$security_goal"
   assert_eq "harden" "$C_OUT" "classify: '$security_goal' → harden"
 done

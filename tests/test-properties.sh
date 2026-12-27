@@ -153,7 +153,7 @@ const words = ["fix", "prefix", "bug", "debug", "broken", "ship", "release", "de
   "lock", "down", "lockdown", "sec", "cv", "cves", "sector", "unsecured", "docker", "scan", "review", "run", "a", "for",
   "payment", "endpoints", "top", "10", "issues", "-", "/", "2024", "clock", "knock"];
 const security = ["security", "SECURITY", "Security", "OWASP", "owasp", "CVE-2024-3094", "cve", "lock down", "lockdown",
-  "lock-down", "locked down"];
+  "lock-down", "locked down", "locking down", "locks down"];
 const lines = [];
 const total = Number(process.env.CASES);
 for (let i = 0; i < total; i++) {
@@ -177,7 +177,8 @@ while IFS=$'\t' read -r kind goal; do
   [[ "$LABELS" == *" $got "* ]] || label_fail="${label_fail:-$goal -> $got}"
   lower=$(printf '%s' "$goal" | tr '[:upper:]' '[:lower:]')
   if [[ "$kind" == "plain" ]]; then
-    if [[ "$lower" =~ (^|[^[:alnum:]_])(secur|owasp|cve|lock(ed)?[\ -]?down) ]]; then plain_skip=$((plain_skip + 1)); continue; fi
+    # Skips goals with a security word that classify() in scripts/orchestrate.sh added; change both together.
+    if [[ "$lower" =~ (^|[^[:alnum:]_])(secur|owasp|cve|lock(ed|ing|s)?[\ -]?down) ]]; then plain_skip=$((plain_skip + 1)); continue; fi
     plain_n=$((plain_n + 1))
     before=$(classify_before "$goal")
     [[ "$got" == "$before" ]] || same_fail="${same_fail:-$goal -> $got, was $before}"
@@ -196,7 +197,7 @@ if [[ "$((plain_n + sec_n + plain_skip))" -ne "$want_goals" ]]; then
 fi
 
 record <<<"$(
-  printf '%s\tclassify: every goal gets one of the 9 labels\t%s\t%s\n' "$([[ -z "$label_fail" ]] && echo PASS || echo FAIL)" "$((plain_n + sec_n))" "$label_fail"
+  printf '%s\tclassify: every goal gets one of the 9 labels\t%s\t%s\n' "$([[ -z "$label_fail" ]] && echo PASS || echo FAIL)" "$((plain_n + sec_n + plain_skip))" "$label_fail"
   printf '%s\tclassify: goals without a security word keep their label\t%s\t%s\n' "$([[ -z "$same_fail" ]] && echo PASS || echo FAIL)" "$plain_n" "$same_fail"
   printf '%s\tclassify: goals with a security word pick the security path\t%s\t%s\n' "$([[ -z "$sec_fail" ]] && echo PASS || echo FAIL)" "$sec_n" "$sec_fail"
   printf '%s\tclassify: letter case does not change the label\t%s\t%s\n' "$([[ -z "$case_fail" ]] && echo PASS || echo FAIL)" "$plain_n" "$case_fail"
