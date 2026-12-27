@@ -648,6 +648,26 @@ TMPDIR="$CORRUPT_TMP" TEMP="$CORRUPT_TMP" TMP="$CORRUPT_TMP" run_hook "iteration
 assert_exit 0 "iteration-context: corrupt session state fails open"
 assert_contains "Guardrail unavailable" "iteration-context: corrupt session state emits visible diagnostic"
 
+# Hooks run in parallel, so a save must swap the state file in whole: a reader that
+# already opened it keeps the complete old state instead of a truncated file.
+TOTAL=$((TOTAL + 1))
+if node -e '
+  const fs = require("fs");
+  const u = require(process.argv[1]);
+  const stdin = { session_id: "atomic-save" };
+  u.saveSessionState(stdin, { iterationCount: 1 });
+  const reader = fs.openSync(u.sessionStatePath(stdin), "r");
+  u.saveSessionState(stdin, { iterationCount: 2 });
+  const seen = JSON.parse(fs.readFileSync(reader, "utf8")).iterationCount;
+  process.exit(seen === 1 && u.loadSessionState(stdin).iterationCount === 2 ? 0 : 1);
+' "$HOOKS_DIR/lib/ar-hook-utils.cjs"; then
+  printf '  PASS: session state: save never exposes a partial file\n'
+  PASS=$((PASS + 1))
+else
+  printf '  FAIL: session state: save never exposes a partial file\n'
+  FAIL=$((FAIL + 1))
+fi
+
 # Test: No TSV found on first iteration
 run_hook "iteration-context.cjs" '{"session_id":"test1"}'
 assert_exit 0 "iteration-context: no TSV found returns 0"
