@@ -15,6 +15,12 @@ PROPS="$SCRIPT_DIR/properties/scout-props.cjs"
 
 SEED="${PROP_SEED:-20261227}"
 CASES="${PROP_CASES:-300}"
+# A typo such as PROP_CASES=3OO would run zero cases and still report PASS.
+if [[ ! "$SEED" =~ ^[0-9]+$ || ! "$CASES" =~ ^[1-9][0-9]*$ ]]; then
+  printf 'PROP_SEED must be a whole number and PROP_CASES a number above 0\n' >&2
+  exit 2
+fi
+trap 'rm -rf "${SCOUT_ROOT:-}" "${SCOUT_OTHER:-}" "${PI_HOME:-}" "${STATE_TMP:-}" "${FUZZ_HOME:-}" "${FUZZ_CWD:-}"' EXIT
 export SEED CASES PROPS HOOKS_DIR
 printf 'Property seed: %s, cases per property: %s\n' "$SEED" "$CASES"
 
@@ -56,8 +62,10 @@ make_scout_project() {
   printf 'secret-dir/\n' > "$root/.ckignore"
 }
 
-SCOUT_ROOT=$(mktemp -d)
-SCOUT_OTHER=$(mktemp -d)
+# On Windows, give node "C:/..." paths; MSYS "/tmp/..." or backslash forms break the cd tokens.
+winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+SCOUT_ROOT=$(winpath "$(mktemp -d)")
+SCOUT_OTHER=$(winpath "$(mktemp -d)")
 make_scout_project "$SCOUT_ROOT"
 export SCOUT_ROOT SCOUT_OTHER
 
@@ -92,7 +100,9 @@ elif command -v tsx >/dev/null 2>&1; then
 else
   TSX="npx -y tsx@4"
 fi
-out=$(cd "$PI_EXT" && NODE_NO_WARNINGS=1 $TSX -e '
+# Blocked commands write to the hook log under the home folder, so use a throwaway one.
+PI_HOME=$(mktemp -d)
+out=$(cd "$PI_EXT" && HOME="$PI_HOME" USERPROFILE="$PI_HOME" NODE_NO_WARNINGS=1 $TSX -e '
 import { extractPathTokens } from "./src/lib/paths.ts";
 import { checkBashCommand } from "./src/hooks/scout-block.ts";
 import { createRequire } from "node:module";
@@ -107,7 +117,6 @@ for (const r of require(process.env.PROPS!).run({ adapter, root: process.env.SCO
 process.stdout.write("DONE\n");
 ' 2>&1)
 expect_output "pi scout properties" "$out"
-rm -rf "$SCOUT_ROOT" "$SCOUT_OTHER"
 
 # ============================================================================
 printf '\n--- session state save and read ---\n'
@@ -224,7 +233,7 @@ const worker = `
 const workers = 8;
 let done = 0, errors = [];
 for (let w = 0; w < workers; w++) {
-  const child = spawn(process.execPath, ["-e", worker, process.env.HOOKS_DIR + "/lib/ar-hook-utils.cjs", stdin.session_id], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["-e", worker, process.env.HOOKS_DIR + "/lib/ar-hook-utils.cjs", stdin.session_id], { stdio: ["ignore", "pipe", "pipe"], timeout: 30000 });
   let outText = "";
   child.stdout.on("data", (d) => { outText += d; });
   child.stderr.on("data", (d) => { outText += d; });
@@ -243,7 +252,6 @@ for (let w = 0; w < workers; w++) {
 }
 ' 2>&1)
 expect_output "session state properties" "$out"
-rm -rf "$STATE_TMP"
 
 # ============================================================================
 printf '\n--- hooks with malformed stdin (fuzz) ---\n'
@@ -277,13 +285,11 @@ const mutate = () => {
   }
   return JSON.stringify(copy);
 };
-let checked = 0;
 for (const hook of hooks) {
   let failure = null, n = 0;
   for (; n < cases && !failure; n++) {
     const input = mutate();
     const r = spawnSync(process.execPath, [path.join(process.env.HOOKS_DIR, hook)], { input, encoding: "utf8", timeout: 15000 });
-    checked++;
     if (r.error) { failure = `${r.error.code} for ${JSON.stringify(input).slice(0, 80)}`; break; }
     if (![0, 2].includes(r.status)) failure = `exit ${r.status} for ${JSON.stringify(input).slice(0, 80)}: ${r.stderr.split("\n")[0]}`;
     else if (r.stdout.trim()) { try { JSON.parse(r.stdout); } catch { failure = `stdout is not JSON for ${JSON.stringify(input).slice(0, 80)}`; } }
@@ -294,7 +300,6 @@ for (const hook of hooks) {
 process.stdout.write("DONE\n");
 ' 2>&1)
 expect_output "malformed stdin fuzz" "$out"
-rm -rf "$FUZZ_HOME" "$FUZZ_CWD"
 
 # ============================================================================
 # Summary

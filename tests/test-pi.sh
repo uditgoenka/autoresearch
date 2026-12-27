@@ -447,6 +447,9 @@ const cases: Array<[boolean, string]> = [
   [false, "cd node_modules && cd - && cat index.js"],
   [true, "pushd node_modules && cat index.js"],
   [true, "cd -P node_modules && cat index.js"],
+  [false, "pushd node_modules && popd && cat index.js"],
+  [true, "pushd node_modules && pushd lodash && popd && cat index.js"],
+  [true, "cat node_modules/debug.log"],
   [true, `cd ${other} || cat node_modules/a.js`],
   [true, "cd src || cat vault/key.txt"],
 ];

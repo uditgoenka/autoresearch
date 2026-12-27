@@ -38,7 +38,8 @@ function pruneStaleSessionFiles() {
     const tmp = os.tmpdir();
     const entries = fs.readdirSync(tmp);
     for (const entry of entries) {
-      if (!entry.startsWith('ar-session-') || !entry.endsWith('.json')) continue;
+      // Also "<state>.json.<pid>", left when a save is killed before its rename.
+      if (!/^ar-session-.+\.json(?:\.\d+)?$/.test(entry)) continue;
       const fp = path.join(tmp, entry);
       try {
         const stat = fs.statSync(fp);

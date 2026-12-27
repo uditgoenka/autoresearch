@@ -131,13 +131,16 @@ export function isRemoteOperand(token: string): boolean {
 export function extractPathTokens(command: string, cwd: string = process.cwd()): string[] {
   const tokens: Array<{ token: string; base: string }> = [];
   let followed = cwd;
+  const pushed: string[] = [];
   for (const segmentTokens of shellSegments(command)) {
     const bases = followed === cwd ? [cwd] : [cwd, followed];
     const push = (token: string) => {
       for (const base of bases) tokens.push({ token, base });
     };
     const executable = basename(segmentTokens[0] || "");
+    if (executable === "popd") followed = pushed.pop() || cwd;
     if (executable === "cd" || executable === "pushd") {
+      if (executable === "pushd") pushed.push(followed);
       const target = segmentTokens.slice(1).find((t) => !t.startsWith("-"));
       // Targets the hook cannot know (no argument, $VAR, ~) keep the start folder only.
       followed = target && !/^[$~]/.test(target) ? resolve(followed, target) : cwd;

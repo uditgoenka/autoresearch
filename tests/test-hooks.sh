@@ -693,9 +693,14 @@ if node -e '
     process.stdout.write("seen " + seen + "\\n");
   `, u.sessionStatePath(stdin)]);
   let out = "";
+  let saved = false;
   reader.stdout.on("data", (chunk) => {
     out += chunk;
-    if (out === "open\n") u.saveSessionState(stdin, { iterationCount: 2 });
+    // Both lines can arrive in one chunk on a slow runner, so save once on the first.
+    if (!saved && out.startsWith("open\n")) {
+      saved = true;
+      u.saveSessionState(stdin, { iterationCount: 2 });
+    }
   });
   reader.on("close", (code) => {
     process.exit(code === 0 && out === "open\nseen 1\n" && u.loadSessionState(stdin).iterationCount === 2 ? 0 : 1);
@@ -987,6 +992,23 @@ else
   printf '  FAIL: %s\n' "session-init: keeps active run across compact/resume"
   FAIL=$((FAIL + 1))
 fi
+
+# A save killed before its rename leaves "<state>.json.<pid>"; startup removes it once it is old.
+LEFT_OLD="$HOOK_TMP/ar-session-killed.json.4242"
+LEFT_NEW="$HOOK_TMP/ar-session-saving.json.4343"
+printf '{}' > "$LEFT_OLD"
+printf '{}' > "$LEFT_NEW"
+node -e 'const t = new Date(Date.now() - 25 * 3600 * 1000); require("fs").utimesSync(process.argv[1], t, t)' "$LEFT_OLD"
+TMPDIR="$HOOK_TMP" TEMP="$HOOK_TMP" TMP="$HOOK_TMP" run_hook "session-init.cjs" '{"session_id":"session-init-prune"}' "runner"
+TOTAL=$((TOTAL + 1))
+if [[ ! -e "$LEFT_OLD" && -e "$LEFT_NEW" ]]; then
+  printf '  PASS: %s\n' "session-init: removes an old temp file left by a killed save"
+  PASS=$((PASS + 1))
+else
+  printf '  FAIL: %s\n' "session-init: removes an old temp file left by a killed save"
+  FAIL=$((FAIL + 1))
+fi
+rm -f "$LEFT_NEW"
 
 # Test: Disabled via env var
 rm -f "$HOOK_TMP"/ar-session-*.json
@@ -1295,6 +1317,11 @@ scout_case 2 'cd node_modules && cd lodash && cat index.js'
 scout_case 0 'cd node_modules && cd - && cat index.js'
 scout_case 2 'pushd node_modules && cat index.js'
 scout_case 2 'cd -P node_modules && cat index.js'
+# popd returns to the folder before the matching pushd.
+scout_case 0 'pushd node_modules && popd && cat index.js'
+scout_case 2 'pushd node_modules && pushd lodash && popd && cat index.js'
+# A log under an ignored folder stays blocked by that folder's pattern.
+scout_case 2 'cat node_modules/debug.log'
 scout_case 2 "cd $SCOUT_OTHER || cat node_modules/a.js"
 # /vault/ is anchored to the project root, so only the start folder sees it.
 scout_case 2 'cd src || cat vault/key.txt'
