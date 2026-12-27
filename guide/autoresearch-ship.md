@@ -129,7 +129,7 @@ Target: decks/q1-enterprise-proposal.pdf
 /autoresearch:ship --rollback
 ```
 
-Reads the last ship log, identifies rollback target, executes the undo action.
+Reads the last ship log, identifies rollback target, executes the undo action. With `--dry-run`, it shows the action and its reversal and changes nothing.
 
 ---
 
