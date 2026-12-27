@@ -7,7 +7,7 @@
 | `ship-ready` | ship, release, deploy, publish, production-ready, merge | loop | probe, debug, fix, regression, ship |
 | `optimize-metric` | improve, optimize, increase, reduce, faster, smaller, coverage, score | loop | plan, (classic loop), evals |
 | `fix-broken` | fix, broken, failing, error, crash, bug, can't run, tests fail | loop | debug, fix, regression |
-| `harden` | security, vulnerability, audit, OWASP, CVE, harden, lock down | loop | security, fix, security |
+| `harden` | security (also a security audit), secure, vulnerability, OWASP, CVE, harden, lock down | loop | security, fix, security |
 | `build-feature` | build, add, implement, create, new feature, acceptance test | loop | (acceptance-test derive), debug, fix, regression |
 | `explore` | understand, explore, investigate, what does, how does, edge cases | loop | probe, scenario, plan |
 | `document` | document, wiki, generate docs, explain codebase, write guide | dispatch | learn |

@@ -118,6 +118,26 @@ run_classify "investigate the memory usage pattern"
 assert_eq "explore"        "$C_OUT" "classify: no keyword match → explore"
 
 # ============================================================================
+printf '\n--- classify: security goals pick the security path ---\n'
+
+for security_goal in "run a security audit" "security review of the payment API" \
+  "check for OWASP top 10 issues" "scan dependencies for CVE-2024-3094" \
+  "lock down the admin endpoints" "Run A Security Audit"; do
+  run_classify "$security_goal"
+  assert_eq "harden" "$C_OUT" "classify: '$security_goal' → harden"
+done
+
+# Goals that do not name security keep their earlier result.
+run_classify "audit the docs for broken links"
+assert_eq "fix-broken"     "$C_OUT" "classify: 'audit ... broken' stays fix-broken"
+run_classify "audit the docs"
+assert_eq "document"       "$C_OUT" "classify: 'audit the docs' stays document"
+run_classify "speed up the clock"
+assert_eq "explore"        "$C_OUT" "classify: 'clock' is not 'lock down'"
+run_classify "lock downstream deps to exact versions"
+assert_eq "explore"        "$C_OUT" "classify: 'lock downstream' is not 'lock down'"
+
+# ============================================================================
 printf '\n--- classify: priority ordering (fix beats build when both present) ---\n'
 # ============================================================================
 
