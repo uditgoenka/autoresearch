@@ -39,6 +39,10 @@ before() { [[ "$1" -gt 0 && "$2" -gt 0 && "$1" -lt "$2" ]]; }
 
 for root in .claude/commands claude-plugin/commands; do
   LOOP="$REPO_ROOT/$root/autoresearch.md"
+  SHIP="$REPO_ROOT/$root/autoresearch/ship.md"
+  LEARN="$REPO_ROOT/$root/autoresearch/learn.md"
+  FIX="$REPO_ROOT/$root/autoresearch/fix.md"
+  DEBUG="$REPO_ROOT/$root/autoresearch/debug.md"
   if [[ ! -f "$LOOP" ]]; then fail "$root/autoresearch.md exists"; continue; fi
 
   printf '\n--- %s: main loop ---\n' "$root"
@@ -66,6 +70,35 @@ for root in .claude/commands claude-plugin/commands; do
     before "$(line_of "$LOOP" 'Create output directory: `autoresearch/loop-')" "$(line_of "$LOOP" 'Record as iteration 0')"
   check "TSV header is written before the baseline row" \
     before "$(line_of "$LOOP" 'Write TSV header')" "$(line_of "$LOOP" 'Record as iteration 0')"
+
+  printf '\n--- %s: ship --rollback ---\n' "$root"
+  rollback=$(section "$SHIP" "## Rollback (runs first)")
+  check "rollback section comes before Setup and Phase 1" \
+    before "$(line_of "$SHIP" '## Rollback (runs first)')" "$(line_of "$SHIP" '## Setup')"
+  check "rollback skips the ship phases" has "$rollback" 'skip.*phase|stop.*phase|do not run.*phase'
+  check "rollback with no ship log changes nothing" has "$rollback" 'no ship log|nothing to roll back'
+
+  printf '\n--- %s: learn check mode ---\n' "$root"
+  checkmode=$(section "$LEARN" "## Check Mode (read-only)")
+  check "check mode has its own read-only section" has "$checkmode" 'read-only'
+  check "check mode writes no files" has "$checkmode" 'no files|not write'
+  check "check mode makes no commits" has "$checkmode" 'no commit|not commit'
+  check "check mode section comes before the baseline" \
+    before "$(line_of "$LEARN" '## Check Mode (read-only)')" "$(line_of "$LEARN" '## Establish Baseline')"
+  check "the writing loop no longer runs in check mode" has "$(grep -F '## Iteration Loop' "$LEARN")" '\(init/update modes\)'
+
+  printf '\n--- %s: fix --category ---\n' "$root"
+  check "fix baseline counts only the chosen category" has "$(section "$FIX" "## Establish Baseline (Iteration 0)")" '--category'
+  check "fix review lists only the chosen category" has "$(section "$FIX" "### Phase 1: Review")" '--category'
+  check "fix prioritize picks only the chosen category" has "$(section "$FIX" "### Phase 2: Prioritize")" '--category'
+  check "fix results folder is created before the baseline row" \
+    before "$(line_of "$FIX" 'Create output directory')" "$(line_of "$FIX" 'Record baseline in TSV')"
+
+  printf '\n--- %s: debug --severity ---\n' "$root"
+  check "debug rates each confirmed finding" has "$(section "$DEBUG" "### Phase 4: Classify")" 'severity'
+  check "debug drops findings below --severity" has "$(section "$DEBUG" "### Phase 4: Classify")" '--severity'
+  check "debug TSV has a severity column" has "$(grep -F 'TSV header' "$DEBUG")" 'severity'
+  check "debug hypotheses aim at the chosen severity" has "$(section "$DEBUG" "### Phase 2: Hypothesize")" '--severity'
 
   printf '\n--- %s: fork-and-flush rounds ---\n' "$root"
   FORK="$REPO_ROOT/${root%/commands}/skills/autoresearch/references/fork-and-flush.md"
