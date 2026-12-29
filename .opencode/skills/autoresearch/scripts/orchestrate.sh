@@ -28,8 +28,10 @@ classify() {
   # Keywords match at a word start, so "prefix" is not "fix" and "address" is not "add".
   # Compounds that should still match (debug, hotfix, rebuild) are listed by name.
 
-  # Security/hardening — above build because "secure" is higher stakes than "add"
-  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])(secure|insecure|harden|vuln)'; then
+  # Security/hardening — above build because "secure" is higher stakes than "add".
+  # Whole words only for secure/security (an underscore also ends a word), so "securities" (finance) stays out.
+  # A bare "audit" stays out too: docs audits are not security work.
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])((secur(e|ed|es|ely|ing|ity)|cves?|lock(ed|ing|s)?[ -]?down)([^[:alnum:]]|$)|insecure|harden|vuln|owasp)'; then
     echo "harden"; return 0
   fi
 

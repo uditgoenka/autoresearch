@@ -22,6 +22,18 @@ Extract from $ARGUMENTS:
 
 Remaining text = description of what to ship.
 
+## Rollback (runs first)
+
+If `--rollback` is set, do only this section, then stop. Do not run the ship phases (Setup and Phases 1-8): skip them all. Before you stop, write handoff.json as in Chain Handoff with status `ROLLBACK` (`DRY_RUN` with `--dry-run`).
+
+1. Find the most recent ship log: the newest `autoresearch/ship-*/ship-log.tsv` and its `summary.md`.
+2. No ship log found → report "nothing to roll back" and stop. Change nothing.
+3. Identify the last ship action in that log.
+4. With `--dry-run`, show the action and its reversal, change nothing, and stop here, even with `--auto`.
+5. **REQUIRES EXPLICIT USER APPROVAL** (unless --auto): show the action and its reversal.
+6. Reverse it (revert PR, unpublish, rollback deployment).
+7. Verify rollback succeeded, and append a `rollback` row to that ship log.
+
 ## Setup (if Target or Type unclear)
 
 1. Auto-detect ship type from context:
@@ -107,13 +119,6 @@ Write:
 - `checklist.md` — completed checklist with pass/fail per item
 - `summary.md` — what was shipped, verification results
 - `ship-log.tsv` — phase-by-phase log
-
-## Rollback
-
-If `--rollback`:
-- Identify last ship action from most recent ship log
-- Reverse it (revert PR, unpublish, rollback deployment)
-- Verify rollback succeeded
 
 ## Chain Handoff
 

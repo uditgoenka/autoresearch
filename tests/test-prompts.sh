@@ -39,7 +39,15 @@ before() { [[ "$1" -gt 0 && "$2" -gt 0 && "$1" -lt "$2" ]]; }
 
 for root in .claude/commands claude-plugin/commands; do
   LOOP="$REPO_ROOT/$root/autoresearch.md"
-  if [[ ! -f "$LOOP" ]]; then fail "$root/autoresearch.md exists"; continue; fi
+  SHIP="$REPO_ROOT/$root/autoresearch/ship.md"
+  LEARN="$REPO_ROOT/$root/autoresearch/learn.md"
+  FIX="$REPO_ROOT/$root/autoresearch/fix.md"
+  DEBUG="$REPO_ROOT/$root/autoresearch/debug.md"
+  missing=0
+  for f in "$LOOP" "$SHIP" "$LEARN" "$FIX" "$DEBUG"; do
+    if [[ ! -f "$f" ]]; then fail "${f#"$REPO_ROOT"/} exists"; missing=1; fi
+  done
+  [[ "$missing" -eq 1 ]] && continue
 
   printf '\n--- %s: main loop ---\n' "$root"
 
@@ -67,6 +75,41 @@ for root in .claude/commands claude-plugin/commands; do
   check "TSV header is written before the baseline row" \
     before "$(line_of "$LOOP" 'Write TSV header')" "$(line_of "$LOOP" 'Record as iteration 0')"
 
+  printf '\n--- %s: ship --rollback ---\n' "$root"
+  rollback=$(section "$SHIP" "## Rollback (runs first)")
+  check "rollback section comes before Setup and Phase 1" \
+    before "$(line_of "$SHIP" '## Rollback (runs first)')" "$(line_of "$SHIP" '## Setup')"
+  check "rollback skips the ship phases" has "$rollback" 'skip.*phase|stop.*phase|do not run.*phase'
+  check "rollback with no ship log changes nothing" has "$rollback" 'no ship log|nothing to roll back'
+  check "rollback writes the ROLLBACK handoff before it stops" has "$rollback" 'Before you stop, write handoff\.json[^.]*status `ROLLBACK`'
+  check "rollback --dry-run writes the DRY_RUN handoff" has "$rollback" 'status `ROLLBACK` \(`DRY_RUN` with `--dry-run`\)'
+  check "rollback --dry-run only shows the action and its reversal" \
+    has "$rollback" '`--dry-run`[^.]*show the action and its reversal[^.]*change nothing[^.]*stop here, even with `--auto`'
+  check "rollback --dry-run stops before the reversal" \
+    before "$(line_of "$SHIP" 'With `--dry-run`, show the action')" "$(line_of "$SHIP" 'Reverse it (revert PR')"
+
+  printf '\n--- %s: learn check mode ---\n' "$root"
+  checkmode=$(section "$LEARN" "## Check Mode (read-only)")
+  check "check mode has its own read-only section" has "$checkmode" 'read-only'
+  check "check mode writes no files" has "$checkmode" 'no files|not write'
+  check "check mode makes no commits" has "$checkmode" 'no commit|not commit'
+  check "check mode section comes before the baseline" \
+    before "$(line_of "$LEARN" '## Check Mode (read-only)')" "$(line_of "$LEARN" '## Establish Baseline')"
+  check "check mode skips the baseline and the loop" has "$checkmode" 'Skip Establish Baseline and the Iteration Loop\.'
+
+  printf '\n--- %s: fix --category ---\n' "$root"
+  check "fix baseline counts only the chosen category" has "$(section "$FIX" "## Establish Baseline (Iteration 0)")" '--category'
+  check "fix review lists only the chosen category" has "$(section "$FIX" "### Phase 1: Review")" '--category'
+  check "fix prioritize picks only the chosen category" has "$(section "$FIX" "### Phase 2: Prioritize")" '--category'
+  check "fix results folder is created before the baseline row" \
+    before "$(line_of "$FIX" 'Create output directory')" "$(line_of "$FIX" 'Record baseline in TSV')"
+
+  printf '\n--- %s: debug --severity ---\n' "$root"
+  check "debug rates each confirmed finding" has "$(section "$DEBUG" "### Phase 4: Classify")" 'severity'
+  check "debug drops findings below --severity" has "$(section "$DEBUG" "### Phase 4: Classify")" '--severity'
+  check "debug TSV has a severity column" has "$(grep -F 'TSV header' "$DEBUG")" 'severity'
+  check "debug hypotheses aim at the chosen severity" has "$(section "$DEBUG" "### Phase 2: Hypothesize")" '--severity'
+
   printf '\n--- %s: fork-and-flush rounds ---\n' "$root"
   FORK="$REPO_ROOT/${root%/commands}/skills/autoresearch/references/fork-and-flush.md"
   if [[ ! -f "$FORK" ]]; then fail "${FORK#"$REPO_ROOT"/} exists"; continue; fi
@@ -80,6 +123,10 @@ for root in .claude/commands claude-plugin/commands; do
   check "a branch that edited the scorer cannot win" has "$select_step" 'edited the scorer[^.]*cannot win'
   check "a tie still hands the branch the lead" has "$select_step" 'On a tie with the incumbent, the branch still wins'
 done
+
+printf '\n--- guide: ship --rollback ---\n'
+guide_rollback=$(section "$REPO_ROOT/guide/autoresearch-ship.md" "### Rollback")
+check "guide: rollback --dry-run changes nothing" has "$guide_rollback" '`--dry-run`[^.]*(changes nothing|change nothing)'
 
 printf '\n--- guide: fork-and-flush ---\n'
 GUIDE="$REPO_ROOT/guide/autoresearch.md"

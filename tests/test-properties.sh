@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Seeded property and fuzz checks for the hook guards and the Pi port.
-# Every run prints its seed. Replay one with:
+# Seeded property and fuzz checks for the hook guards, the Pi port and the
+# orchestrator classifier. Every run prints its seed. Replay one with:
 #   PROP_SEED=<seed> PROP_CASES=<n> bash tests/test-properties.sh
 set -uo pipefail
 
@@ -11,6 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 HOOKS_DIR="$REPO_ROOT/.claude/hooks/autoresearch"
 PI_EXT="$REPO_ROOT/pi-extension"
+ORCH="$REPO_ROOT/scripts/orchestrate.sh"
 PROPS="$SCRIPT_DIR/properties/scout-props.cjs"
 
 SEED="${PROP_SEED:-20261227}"
@@ -118,6 +119,90 @@ for (const r of require(process.env.PROPS!).run({ adapter, root: process.env.SCO
 process.stdout.write("DONE\n");
 ' | (cd "$PI_EXT" && HOME="$PI_HOME" USERPROFILE="$PI_HOME" NODE_NO_WARNINGS=1 $TSX - 2>&1))
 expect_output "pi scout properties" "$out"
+
+# ============================================================================
+printf '\n--- orchestrate.sh classify properties ---\n'
+# ============================================================================
+
+# The classifier as it was before security goals got their own keywords.
+# Goals without those keywords must still get the same label.
+classify_before() {
+  local g
+  g=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])(secure|insecure|harden|vuln)'; then echo "harden"; return; fi
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])(fix|bug|broken|hotfix|bugfix)|^[[:space:]]*debug'; then echo "fix-broken"; return; fi
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])debug' \
+    && ! printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])((re)?(build|implement)|add(s|ed|ing)?([^[:alnum:]_]|$))'; then echo "fix-broken"; return; fi
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])(re)?(ship|release|deploy)'; then echo "ship-ready"; return; fi
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])(what.*build|what.*next)'; then echo "what-to-build"; return; fi
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])((re)?(build|implement)|add(s|ed|ing)?([^[:alnum:]_]|$))'; then echo "build-feature"; return; fi
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])(faster|smaller|reduce|optimize|coverage)'; then echo "optimize-metric"; return; fi
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])(document|docs)'; then echo "document"; return; fi
+  if printf '%s' "$g" | grep -qE '(^|[^[:alnum:]_])(should we|decide|approach)'; then echo "decide-design"; return; fi
+  echo "explore"
+}
+
+# Seeded goals: words from every route, near misses, and security words.
+# Columns: kind<TAB>goal. kind is "plain" (no security word) or "security".
+GOALS=$(node -e '
+const { prng } = require(process.env.PROPS);
+const rand = prng(Number(process.env.SEED));
+const pick = (list) => list[Math.floor(rand() * list.length)];
+const words = ["fix", "prefix", "bug", "debug", "broken", "ship", "release", "deploy", "what", "next", "build", "rebuild",
+  "add", "address", "implement", "faster", "smaller", "reduce", "optimize", "coverage", "document", "docs", "should", "we",
+  "decide", "approach", "secure", "harden", "vuln", "audit", "auditor", "check", "the", "login", "page", "api", "admin",
+  "lock", "down", "lockdown", "sec", "cv", "cves", "sector", "unsecured", "docker", "scan", "review", "run", "a", "for",
+  "payment", "endpoints", "top", "10", "issues", "-", "/", "2024", "clock", "knock"];
+const security = ["security", "SECURITY", "Security", "OWASP", "owasp", "CVE-2024-3094", "cve", "lock down", "lockdown",
+  "lock-down", "locked down", "locking down", "locks down"];
+const lines = [];
+const total = Number(process.env.CASES);
+for (let i = 0; i < total; i++) {
+  const goal = Array.from({ length: 1 + Math.floor(rand() * 6) }, () => pick(words));
+  const withCase = goal.map((w) => (rand() < 0.2 ? w.toUpperCase() : w));
+  lines.push("plain\t" + withCase.join(" "));
+  if (i % 3 === 0) {
+    withCase.splice(Math.floor(rand() * (withCase.length + 1)), 0, pick(security));
+    lines.push("security\t" + withCase.join(" "));
+  }
+}
+process.stdout.write(lines.join("\n") + "\n");
+')
+
+LABELS=" harden fix-broken ship-ready what-to-build build-feature optimize-metric document decide-design explore "
+label_fail="" same_fail="" sec_fail="" case_fail=""
+plain_n=0 sec_n=0 plain_skip=0
+while IFS=$'\t' read -r kind goal; do
+  [[ -z "$goal" ]] && continue
+  got=$(bash "$ORCH" classify "$goal")
+  [[ "$LABELS" == *" $got "* ]] || label_fail="${label_fail:-$goal -> $got}"
+  lower=$(printf '%s' "$goal" | tr '[:upper:]' '[:lower:]')
+  if [[ "$kind" == "plain" ]]; then
+    # Skips goals with a security word that classify() in scripts/orchestrate.sh added; change both together.
+    if [[ "$lower" =~ (^|[^[:alnum:]_])(secur|owasp|cve|lock(ed|ing|s)?[\ -]?down) ]]; then plain_skip=$((plain_skip + 1)); continue; fi
+    plain_n=$((plain_n + 1))
+    before=$(classify_before "$goal")
+    [[ "$got" == "$before" ]] || same_fail="${same_fail:-$goal -> $got, was $before}"
+    upper=$(printf '%s' "$goal" | tr '[:lower:]' '[:upper:]')
+    [[ "$(bash "$ORCH" classify "$upper")" == "$got" ]] || case_fail="${case_fail:-$goal}"
+  else
+    sec_n=$((sec_n + 1))
+    [[ "$got" == "harden" ]] || sec_fail="${sec_fail:-$goal -> $got}"
+  fi
+done <<<"$GOALS"
+
+# A failed generator must not pass with zero cases.
+want_goals=$((CASES + (CASES + 2) / 3))
+if [[ "$((plain_n + sec_n + plain_skip))" -ne "$want_goals" ]]; then
+  label_fail="${label_fail:-generated $((plain_n + sec_n + plain_skip)) goals, want $want_goals}"
+fi
+
+record <<<"$(
+  printf '%s\tclassify: every goal gets one of the 9 labels\t%s\t%s\n' "$([[ -z "$label_fail" ]] && echo PASS || echo FAIL)" "$((plain_n + sec_n + plain_skip))" "$label_fail"
+  printf '%s\tclassify: goals without a security word keep their label\t%s\t%s\n' "$([[ -z "$same_fail" ]] && echo PASS || echo FAIL)" "$plain_n" "$same_fail"
+  printf '%s\tclassify: goals with a security word pick the security path\t%s\t%s\n' "$([[ -z "$sec_fail" ]] && echo PASS || echo FAIL)" "$sec_n" "$sec_fail"
+  printf '%s\tclassify: letter case does not change the label\t%s\t%s\n' "$([[ -z "$case_fail" ]] && echo PASS || echo FAIL)" "$plain_n" "$case_fail"
+)"
 
 # ============================================================================
 printf '\n--- session state save and read ---\n'

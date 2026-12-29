@@ -14,7 +14,7 @@ Extract from $ARGUMENTS:
 - `Symptom:` or `--symptom` — error message or behavior description
 - `Iterations:` or `--iterations` — default 15. "unlimited" for unbounded.
 - `--fix` — shorthand for `--chain fix`
-- `--severity` — filter: critical, high, medium, low
+- `--severity <critical|high|medium|low>` — report only findings at or above this severity. Without it, report every severity.
 - `--technique` — force specific technique
 - `--evals`, `--evals-interval N`, `--chain`
 
@@ -44,8 +44,8 @@ If all provided → skip.
 
 1. Auto-scan for failures if no symptom provided
 2. Create output directory: `autoresearch/debug-{YYMMDD}-{HHMM}/`
-3. TSV header: `# metric_direction: higher_is_better\niteration\ttimestamp\thypothesis\tstatus\ttechnique\tevidence\tfile_line`
-4. Metric = cumulative confirmed findings count
+3. TSV header: `# metric_direction: higher_is_better\niteration\ttimestamp\thypothesis\tstatus\tseverity\ttechnique\tevidence\tfile_line`
+4. Metric = cumulative confirmed findings count (with `--severity`, only findings at or above it count)
 
 ## Iteration Loop
 
@@ -58,6 +58,7 @@ If all provided → skip.
 - Form ONE specific, falsifiable hypothesis
 - Format: "I hypothesize that {X} because {evidence}. Test by {Y}."
 - Hypothesis must be testable and different from all previous
+- With `--severity`, only form hypotheses about bugs that could be at or above that severity
 
 ### Phase 3: Investigate
 - Apply appropriate technique for this hypothesis
@@ -69,8 +70,11 @@ If all provided → skip.
 - **disproven** — hypothesis wrong, evidence against it
 - **inconclusive** — can't prove or disprove, needs different approach
 
+Rate each confirmed finding's severity: critical (data loss, security hole, crash in a main path), high (wrong result in a main path), medium (wrong result in an edge case), low (cosmetic or minor).
+With `--severity`, a confirmed finding below that level is logged as `below-severity`: it is not counted in the metric, not in the summary list and not in the handoff.
+
 ### Phase 5: Log
-Append to TSV: iteration, timestamp, hypothesis, status, technique, evidence, file_line
+Append to TSV: iteration, timestamp, hypothesis, status, severity (`-` if not confirmed), technique, evidence, file_line
 
 ### Eval Checkpoint
 If --evals: check if current_iteration % interval == 0 → run checkpoint analysis.
