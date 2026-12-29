@@ -126,6 +126,7 @@ scripts/
 ├── transform.sh                          # Single multi-platform transform script
 ├── orchestrate.sh                        # Orchestrator routing seam
 ├── score-regression.sh                   # Regression scoring backend
+├── scorekeeper.cjs                       # Metric loop record: score, keep or undo, resume
 └── install.sh                            # Guided installer
 
 claude-plugin/

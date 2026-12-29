@@ -13,9 +13,12 @@
 Goal:       <what you want to improve>
 Scope:      <file globs Claude can modify>
 Metric:     <what number to track> (<direction>)
-Verify:     <shell command whose output contains the metric>
+Verify:     <shell command whose last line holds the metric>
 Guard:      <optional command that must always pass>
 Iterations: <N | unlimited — default: 25>
+Time-Limit: <optional, such as 45m or 2h>
+Final-Check: <optional second command that outputs a number>
+Scorer:     <optional extra files that make the score>
 ```
 
 ### Universal Flags
@@ -27,6 +30,7 @@ Iterations: <N | unlimited — default: 25>
 | `--evals` | Run evals analysis at end of loop |
 | `--evals-interval N` | Run evals every N iterations mid-loop |
 | `--chain <targets>` | Hand off to next command(s) after loop |
+| `--resume [folder]` | Continue a stopped run (default: the newest `autoresearch/loop-*` folder) |
 | `--no-fork` | Disable fork-and-flush rounds |
 | `Forks: K` | Branches per fork-and-flush round (default 4) |
 | `Guided: R` | Fraction of fork branches given an Advisor-assigned experiment (default 0.5) |
@@ -38,9 +42,12 @@ Iterations: <N | unlimited — default: 25>
 | `Goal` | Yes | Plain-language target. Include a concrete number when possible. |
 | `Scope` | Recommended | Glob patterns for files Claude may modify. |
 | `Metric` | Recommended | Number being tracked. Always specify direction. |
-| `Verify` | Recommended | Shell command whose stdout contains the metric value. |
+| `Verify` | Recommended | Shell command that prints the metric. The last line must hold exactly one number. |
 | `Guard` | Optional | Must exit 0 after every kept change. |
 | `Iterations` | Optional | Default: 25. Use `unlimited` for overnight runs. |
+| `Time-Limit` | Optional | Stop after this much active time, for example `45m` or `2h`. Paused time does not count. |
+| `Final-Check` | Optional | A second metric command, run only before and after the loop. See below. |
+| `Scorer` | Optional | Files or folders that make the score but are not named in Verify or Guard, such as `tests/`. |
 
 ---
 
@@ -54,8 +61,50 @@ Before the loop, the results folder and TSV header are created, then the baselin
 4. Commit (so rollback is always clean)
 5. Run `Verify`, extract the metric
 6. Run `Guard` (if set)
-7. Metric improved by more than the baseline noise + guard passed → **keep** | Metric unchanged, worse, or within the noise → `git revert` | Guard failed → rework (max 2 attempts)
+7. Metric better than the best result so far by more than the baseline noise + guard passed → **keep** | Anything else → undone with `git revert`
 8. Log result to TSV, move to next iteration
+
+A script, `scorekeeper.cjs`, does steps 5 to 8, so the agent does not keep its own score. When Verify is noisy, a win is
+measured two more times and the middle value counts.
+
+### Files of a run
+
+Each run has its own folder, `autoresearch/loop-{date}-{time}/`:
+
+| File | What it is |
+|------|------------|
+| `loop-record.jsonl` | The record: the commands and every attempt. The other two files are built from it. |
+| `loop-results.tsv` | The results table, in the same format as before |
+| `progress.html` | A local page with a chart and all attempts. Open it in a browser. It reloads itself during the run. |
+
+### Resume a stopped run
+
+```
+/autoresearch --resume
+/autoresearch --resume autoresearch/loop-261229-1430 Iterations: 40
+```
+
+Resume finishes an attempt that was cut off, checks the saved commands for danger again, and continues. `Iterations`
+is the new total. New commits of your own become the new base, and the metric is measured again. A results table from an
+older version also works, but you must give `Verify` and `Guard` again.
+
+### Check that the gain is real
+
+A loop can get good at its own metric and at nothing else. `Final-Check` is a second command that the loop does not
+use to decide. It runs before the first and after the last iteration, and the summary says if it is better too:
+
+```
+Verify: node bench.js --set practice
+Final-Check: node bench.js --set unseen
+```
+
+### What the script protects, and what it does not
+
+- Undo adds `git revert` commits. It does not reset or clean your working tree, so your uncommitted work and other files stay.
+- The files that make the score are locked by their content. An attempt that changes them is undone.
+- It stops mistakes, not a determined cheat: the agent can reach the same files as the script.
+- The script needs Node.js and bash. On a machine that cannot run the script, the agent follows the same rules by hand,
+  and `--resume`, `Time-Limit`, `Final-Check` and the progress page are not available.
 
 ---
 
@@ -69,7 +118,7 @@ Iterations: 20
 Goal: Increase test coverage from 72% to 90%
 Scope: src/**/*.test.ts, src/**/*.ts
 Metric: coverage % (higher is better)
-Verify: npm test -- --coverage | grep "All files"
+Verify: npm test -- --coverage | grep "All files" | awk '{print $10}'
 ```
 
 ### Reduce bundle size
@@ -80,7 +129,7 @@ Iterations: 15
 Goal: Reduce production bundle size below 200KB
 Scope: src/**/*.tsx, src/**/*.ts
 Metric: bundle size in KB (lower is better)
-Verify: npm run build 2>&1 | grep "First Load JS"
+Verify: npm run build 2>&1 | grep "First Load JS shared" | grep -oE "[0-9.]+ kB"
 Guard: npm test
 ```
 
@@ -104,7 +153,7 @@ Iterations: 20
 Goal: API response time under 100ms (p95)
 Scope: src/api/**/*.ts, src/services/**/*.ts
 Metric: p95 response time in ms (lower is better)
-Verify: npm run bench:api | grep "p95"
+Verify: npm run bench:api | grep "p95" | awk '{print $2}'
 Guard: npm test
 ```
 
@@ -184,10 +233,9 @@ Guard: npx playwright test
 
 **Recovery flow when guard fails:**
 1. Metric improves, guard fails
-2. Revert immediately
-3. Read guard output to understand what broke
-4. Rework the optimization (max 2 attempts)
-5. If both fail — discard, move to next iteration
+2. The attempt is undone at once
+3. Claude reads the guard output to understand what broke
+4. A reworked version is a new attempt in the next iteration
 
 ---
 

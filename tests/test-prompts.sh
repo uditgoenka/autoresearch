@@ -75,6 +75,41 @@ for root in .claude/commands claude-plugin/commands; do
   check "TSV header is written before the baseline row" \
     before "$(line_of "$LOOP" 'Write TSV header')" "$(line_of "$LOOP" 'Record as iteration 0')"
 
+  printf '\n--- %s: scorekeeper ---\n' "$root"
+  FORK="$REPO_ROOT/${root%/commands}/skills/autoresearch/references/fork-and-flush.md"
+  SKILL="$REPO_ROOT/${root%/commands}/skills/autoresearch/SKILL.md"
+  keeper=$(section "$LOOP" "## Scorekeeper" | tr '\n' ' ')
+  arguments=$(section "$LOOP" "## Parse Arguments")
+  verify=$(section "$LOOP" "### Phase 4: Verify" | tr '\n' ' ')
+  check "the script path is relative to the skill directory" has "$keeper" 'scripts/scorekeeper\.cjs`[^.]* skill directory'
+  check "the agent never writes the results by hand" has "$keeper" 'never write or edit[^.]*loop-results\.tsv'
+  check "a platform that cannot run the script works by hand" has "$keeper" 'cannot run[^.]*by hand'
+  check "a refusal is not worked around" has "$keeper" 'exit code 2[^.]*fix the cause'
+  check "the loop is set up before the script starts" \
+    before "$(line_of "$LOOP" '## Protect the Scorer')" "$(line_of "$LOOP" 'scorekeeper start --out')"
+  check "each attempt is scored by the script" has "$verify" 'scorekeeper try <run> '
+  check "the script does the undo" has "$verify" 'do not revert[^.]*yourself'
+  check "the bar is the best result" has "$verify" 'compares? [^.]*with the best result'
+  check "no rule compares with the previous iteration" test "$(line_of "$LOOP" 'from previous iteration')" = 0
+  check "an iteration without a commit is recorded" has "$(cat "$LOOP")" 'scorekeeper skip <run> no-op'
+  check "a stopped run is continued by the script" has "$(section "$LOOP" "## Resume" | tr '\n' ' ')" 'scorekeeper resume <run>'
+  check "the loop closes with finish" has "$(section "$LOOP" "## Summary (after loop ends)" | tr '\n' ' ')" 'scorekeeper finish <run>'
+  check "a final check is not run during the loop" has "$keeper" 'final check[^.]*never run it'
+  for option in 'Final-Check:' 'Time-Limit:' 'Scorer:' '--resume'; do
+    check "the loop reads $option" has "$arguments" "^- \`$option"
+  done
+  check "--resume picks the classic loop" has "$(section "$SKILL" "## Dispatch (bare \`/autoresearch\`)")" '`--resume`[^|]*\| \*\*Classic'
+  known=" $(node "$REPO_ROOT/scripts/scorekeeper.cjs" 2>&1 | sed -n 's/^Usage: scorekeeper.cjs \([^ ]*\) .*/\1/p' | tr '|' ' ') "
+  for word in $(grep -ohE 'scorekeeper [a-z][a-z-]*( |`)' "$LOOP" "$FORK" | tr -d '`' | awk '{print $2}' | sort -u); do
+    check "scorekeeper has the command $word" test "${known#* "$word" }" != "$known"
+  done
+  check "a branch starts from the record of the run" has "$(cat "$FORK")" 'scorekeeper start [^`]*--branch-of <run>'
+  check "each branch gets its row before its worktree goes" has "$(tr '\n' ' ' <"$FORK")" 'scorekeeper fork-row <run> [^`]*`[^.]*before you remove'
+  check "a branch win is scored again" has "$(cat "$FORK")" 'scorekeeper try <run> [^`]*--fork-select'
+  check "a round without a win is recorded" has "$(cat "$FORK")" 'scorekeeper skip <run> fork-select'
+  check "plan gives a Verify command the script can read" \
+    has "$(section "$REPO_ROOT/$root/autoresearch/plan.md" "## Phase 4: Derive Verify Command" | tr '\n' ' ')" 'last line[^.]*exactly one number'
+
   printf '\n--- %s: ship --rollback ---\n' "$root"
   rollback=$(section "$SHIP" "## Rollback (runs first)")
   check "rollback section comes before Setup and Phase 1" \
@@ -111,7 +146,6 @@ for root in .claude/commands claude-plugin/commands; do
   check "debug hypotheses aim at the chosen severity" has "$(section "$DEBUG" "### Phase 2: Hypothesize")" '--severity'
 
   printf '\n--- %s: fork-and-flush rounds ---\n' "$root"
-  FORK="$REPO_ROOT/${root%/commands}/skills/autoresearch/references/fork-and-flush.md"
   if [[ ! -f "$FORK" ]]; then fail "${FORK#"$REPO_ROOT"/} exists"; continue; fi
   flush=$(step "$FORK" '4. **Flush')
   select_step=$(step "$FORK" '6. **Select')
@@ -127,6 +161,15 @@ done
 printf '\n--- guide: ship --rollback ---\n'
 guide_rollback=$(section "$REPO_ROOT/guide/autoresearch-ship.md" "### Rollback")
 check "guide: rollback --dry-run changes nothing" has "$guide_rollback" '`--dry-run`[^.]*(changes nothing|change nothing)'
+
+printf '\n--- guide: scorekeeper ---\n'
+LOOP_GUIDE=$(cat "$REPO_ROOT/guide/autoresearch.md")
+for word in 'Final-Check' 'Time-Limit' 'Scorer' '--resume' 'progress\.html' 'loop-record\.jsonl'; do
+  check "guide: explains $word" has "$LOOP_GUIDE" "$word"
+done
+check "guide: says where the script cannot run" has "$(tr '\n' ' ' <<<"$LOOP_GUIDE")" 'cannot run the script'
+check "guide: says that the locks do not stop a determined cheat" has "$(tr '\n' ' ' <<<"$LOOP_GUIDE")" 'not a determined cheat'
+check "guide: no example prints a whole table row as the metric" test "$(grep -c 'grep "All files"$' "$REPO_ROOT/guide/autoresearch.md")" = 0
 
 printf '\n--- guide: fork-and-flush ---\n'
 GUIDE="$REPO_ROOT/guide/autoresearch.md"

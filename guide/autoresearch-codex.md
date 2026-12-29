@@ -129,7 +129,8 @@ plugins/autoresearch/skills/autoresearch/   # plugin package
 ├── references/
 └── scripts/
     ├── orchestrate.sh
-    └── score-regression.sh
+    ├── score-regression.sh
+    └── scorekeeper.cjs
 ```
 
 No `autoresearch-command-spec.json` — each command file is self-contained.

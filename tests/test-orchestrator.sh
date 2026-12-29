@@ -1124,7 +1124,7 @@ RUNTIME_MIRRORS=(
   plugins/autoresearch/skills/autoresearch
 )
 for mirror in "${RUNTIME_MIRRORS[@]}"; do
-  for helper in orchestrate.sh score-regression.sh; do
+  for helper in orchestrate.sh score-regression.sh scorekeeper.cjs; do
     generated="$REPO_ROOT/$mirror/scripts/$helper"
     if [[ -x "$generated" ]] && cmp -s "$REPO_ROOT/scripts/$helper" "$generated"; then
       pass "runtime parity: $mirror/scripts/$helper"

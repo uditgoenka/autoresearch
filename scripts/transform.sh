@@ -63,7 +63,7 @@ sync_runtime_helpers() {
   for dst in "${destinations[@]}"; do
     rm -rf "$dst/scripts"
     mkdir -p "$dst/scripts"
-    for helper in orchestrate.sh score-regression.sh; do
+    for helper in orchestrate.sh score-regression.sh scorekeeper.cjs; do
       cp "$REPO_ROOT/scripts/$helper" "$dst/scripts/$helper"
       chmod +x "$dst/scripts/$helper"
     done

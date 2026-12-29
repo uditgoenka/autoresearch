@@ -39,7 +39,7 @@ if [[ -f "$SKILL" ]]; then
     || fail "muse skill has no slash-colon invocations"
 fi
 
-for helper in orchestrate.sh score-regression.sh; do
+for helper in orchestrate.sh score-regression.sh scorekeeper.cjs; do
   installed="$MUSE_GLOBAL/skills/autoresearch/scripts/$helper"
   [[ -x "$installed" ]] && cmp -s "$REPO_ROOT/scripts/$helper" "$installed" \
     && pass "global install bundles canonical $helper" \

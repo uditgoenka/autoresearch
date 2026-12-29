@@ -9,7 +9,7 @@
 //            [--time-limit 30m|2h] [--goal <text>] [--metric <text>] [--scope <globs>]
 //   start    --out <dir> --branch-of <parent run dir> [--iterations <n>]
 //   try      <dir> <description> [--fork-select]
-//   skip     <dir> no-op|hook-blocked <description>
+//   skip     <dir> no-op|hook-blocked|fork-select <description>
 //   fork-row <dir> <branch number> <branch run dir> <description>
 //   resume   <dir> [--iterations <n>] [--time-limit <t>]   (a log without a record also needs --verify)
 //   status   <dir>
@@ -570,12 +570,14 @@ function attempt(run, [description], options) {
 }
 
 function skip(run, [status, description]) {
-  if (!['no-op', 'hook-blocked'].includes(status)) throw new Refusal('Usage: skip <dir> no-op|hook-blocked <description>');
+  if (!['no-op', 'hook-blocked', 'fork-select'].includes(status)) throw new Refusal('Usage: skip <dir> no-op|hook-blocked|fork-select <description>');
   if (run.pending) throw new Refusal('The last attempt is not finished. Run resume.');
   if (head() !== run.head) throw new Refusal('There is a new commit. Run try.');
-  const limit = limitReached(run);
+  // A fork round without a win is not an iteration of the loop.
+  const counts = status !== 'fork-select';
+  const limit = counts && limitReached(run);
   if (limit) throw new Refusal(limit, 3);
-  save(run, { type: 'row', row: { iteration: run.iteration + 1, status, description: oneLine(description || status) } });
+  save(run, { type: 'row', row: { iteration: run.iteration + (counts ? 1 : 0), status, description: oneLine(description || status) } });
   console.log(`${progress(run)}: ${status}.`);
   const after = limitReached(run);
   if (after) console.log(after);

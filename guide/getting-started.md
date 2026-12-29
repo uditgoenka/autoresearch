@@ -75,8 +75,8 @@ cd autoresearch
 - **Codex:** Invoke `$autoresearch` or run `/skills`; subcommands such as `$autoresearch debug` load from the installed package.
 - **Muse:** Ask Muse to use the autoresearch skill; subcommands such as `autoresearch debug` load from the installed package.
 
-Each installed skill contains `scripts/orchestrate.sh` and
-`scripts/score-regression.sh`. The release gate proves both helpers execute from
+Each installed skill contains `scripts/orchestrate.sh`, `scripts/score-regression.sh`
+and `scripts/scorekeeper.cjs`, which needs Node.js. The release gate proves the first two execute from
 a disposable configuration root outside the checkout. Supported capabilities
 run on macOS, Linux, and native Windows with Git Bash. Hook guardrails are a
 Claude Code-only integration.

@@ -98,5 +98,6 @@ The main verification routes live in the scripts themselves:
 - `bash tests/test-hooks.sh` — Claude hook contracts, fail-open behavior, and redacted diagnostics
 - `bash tests/test-properties.sh` — seeded property and fuzz checks for hooks and scripts
 - `bash tests/test-prompts.sh` — command prompts keep their required rules
+- `bash tests/test-scorekeeper.sh` — the loop script scores, keeps, undoes and resumes attempts
 
 See also: [Project Overview](project-overview-pdr.md) | [System Architecture](system-architecture.md) | [Code Standards](code-standards.md)

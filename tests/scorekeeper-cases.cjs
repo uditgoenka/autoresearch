@@ -444,6 +444,16 @@ test('a fork branch uses the parent commands, and its win is measured again', (l
   }
 });
 
+test('a fork round without a win gets a row and uses no iteration', (lab) => {
+  assert.strictEqual(lab.start('--iterations', '1').code, 0);
+  const before = lab.head();
+  assert.strictEqual(lab.keeper('skip', RUN, 'fork-select', 'no branch beat the best').code, 0);
+  assert.deepStrictEqual(lab.rows().map((r) => [r.iteration, r.status, r.metric]), [['0', 'baseline', '10'], ['0', 'fork-select', '-']]);
+  assert.strictEqual(lab.head(), before);
+  assert.match(lab.attempt('11').out, /iteration 1 of 1: keep/i);
+  assert.strictEqual(lab.keeper('skip', RUN, 'fork-select', 'a last round').code, 0);
+});
+
 test('the progress page shows every row, escapes text and loads nothing from outside', (lab) => {
   lab.start('--goal', 'Go <b>fast</b>');
   lab.commit('12');

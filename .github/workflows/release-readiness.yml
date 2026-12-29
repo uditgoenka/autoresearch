@@ -43,6 +43,8 @@ jobs:
           bash tests/test-pi.sh
       - name: Verify command prompt contracts
         run: bash tests/test-prompts.sh
+      - name: Verify the loop scorekeeper
+        run: bash tests/test-scorekeeper.sh
       - name: Verify seeded properties and fuzzing
         run: bash tests/test-properties.sh
       - name: Verify orchestration and clean installs

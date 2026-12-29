@@ -166,6 +166,7 @@ For maintainer workflows, the canonical checks are:
 - `bash tests/test-pi.sh` — pi extension guardrail contracts (ported hooks) and TypeScript type-check
 - `bash tests/test-properties.sh` — seeded property and fuzz checks for hooks and scripts
 - `bash tests/test-prompts.sh` — command prompts keep their required rules
+- `bash tests/test-scorekeeper.sh` — the loop script scores, keeps, undoes and resumes attempts
 
 ## Release Process
 
