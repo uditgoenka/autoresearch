@@ -36,7 +36,7 @@ The canonical source is `.claude/`. After making changes, run the transform to s
 ./scripts/transform.sh --muse       # Muse only
 ```
 
-## Repository Structure (v2.3.02)
+## Repository Structure (v2.3.1)
 
 ```
 autoresearch/
@@ -45,7 +45,7 @@ autoresearch/
 │   │   ├── SKILL.md                               ← Thin routing table
 │   │   └── references/                            ← Shared routing and review references
 │   └── commands/
-│       ├── autoresearch.md                        ← Core loop (self-contained, ~110 lines)
+│       ├── autoresearch.md                        ← Core loop (self-contained)
 │       └── autoresearch/                          ← 13 subcommand files (self-contained)
 ├── .opencode/                                     ← OpenCode port (generated via transform.sh)
 ├── .agents/ + plugins/                            ← Codex port (generated via transform.sh)
@@ -70,7 +70,7 @@ autoresearch/
 | File | Purpose | Edit when... |
 |------|---------|-------------|
 | `.claude/skills/autoresearch/SKILL.md` | Thin routing table — subcommand list, defaults, universal flags | Adding subcommands, changing defaults |
-| `.claude/commands/autoresearch.md` | Core loop — self-contained instructions (~110 lines) | Changing loop behavior |
+| `.claude/commands/autoresearch.md` | Core loop — self-contained instructions | Changing loop behavior |
 | `.claude/commands/autoresearch/*.md` | Subcommand files — each self-contained with full instructions | Modifying any subcommand |
 | `references/security-checklist.md` | STRIDE + OWASP checklist (loaded by security command) | Adding security checks |
 | `references/predict-personas.md` | 5 expert personas (loaded by predict command) | Adding/modifying personas |

@@ -16,7 +16,7 @@ Iterations: 20
 Goal: Increase test coverage from 72% to 90%
 Scope: src/**/*.test.ts, src/**/*.ts
 Metric: coverage % (higher is better)
-Verify: npm test -- --coverage | grep "All files"
+Verify: npm test -- --coverage | grep "All files" | awk '{print $10}'
 ```
 
 ### Reduce bundle size
@@ -27,7 +27,7 @@ Iterations: 15
 Goal: Reduce production bundle size below 200KB
 Scope: src/**/*.tsx, src/**/*.ts
 Metric: bundle size in KB (lower is better)
-Verify: npm run build 2>&1 | grep "First Load JS"
+Verify: npm run build 2>&1 | grep "First Load JS shared" | grep -oE "[0-9.]+ kB"
 Guard: npm test
 ```
 
@@ -39,7 +39,7 @@ Iterations: 20
 Goal: API response time under 100ms (p95)
 Scope: src/api/**/*.ts, src/services/**/*.ts
 Metric: p95 response time in ms (lower is better)
-Verify: npm run bench:api | grep "p95"
+Verify: npm run bench:api | grep "p95" | awk '{print $2}'
 Guard: npm test
 ```
 
@@ -139,7 +139,7 @@ Iterations: 20
 Goal: Reduce p95 response time to under 50ms
 Scope: app/routers/**/*.py, app/services/**/*.py
 Metric: p95 response time in ms (lower is better)
-Verify: python scripts/bench_api.py | grep "p95"
+Verify: python scripts/bench_api.py | grep "p95" | awk '{print $2}'
 Guard: pytest
 ```
 
@@ -387,7 +387,7 @@ Iterations: 10
 Goal: Reduce Docker image size below 100MB
 Scope: Dockerfile, .dockerignore
 Metric: image size in MB (lower is better)
-Verify: docker build -t bench . 2>&1 && docker images bench --format "{{.Size}}"
+Verify: docker build -t bench . 2>&1 && docker images bench --format "{{.Size}}" | sed 's/MB//'
 ```
 
 ### Optimize CI/CD pipeline duration
@@ -436,7 +436,7 @@ jobs:
           Iterations: 50
           Goal: Improve test coverage and reduce bundle size
           Scope: src/**/*.ts
-          Verify: npm test -- --coverage | grep 'All files'
+          Verify: npm test -- --coverage | grep 'All files' | cut -d'|' -f5
           Guard: npm run build
           --evals"
       - name: Create PR with improvements

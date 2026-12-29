@@ -85,7 +85,7 @@ Iterations: 25
 Goal: Reduce p95 search latency below 50ms
 Scope: src/search/**/*.ts
 Metric: p95 latency in ms (lower is better)
-Verify: npm run bench:search | grep "p95"
+Verify: npm run bench:search | grep "p95" | awk '{print $2}'
 Guard: npm test
 ```
 
@@ -187,7 +187,7 @@ Iterations: 25
 /autoresearch
 Iterations: 25
 Goal: Reduce bundle size below 200KB
-Verify: npm run build 2>&1 | grep "First Load JS"
+Verify: npm run build 2>&1 | grep "First Load JS shared" | grep -oE "[0-9.]+ kB"
 Guard: npm test
 --evals
 

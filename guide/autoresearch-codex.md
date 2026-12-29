@@ -68,7 +68,7 @@ Iterations: 20
 Goal: Reduce bundle size below 200KB
 Scope: src/**/*.ts
 Metric: bundle size in KB (lower is better)
-Verify: npm run build 2>&1 | grep "First Load JS"
+Verify: npm run build 2>&1 | grep "First Load JS shared" | grep -oE "[0-9.]+ kB"
 Guard: npm test
 ```
 

@@ -75,6 +75,7 @@ expand a `$10` in an `awk` command, and write a single quote inside a value as `
 
 - Repeat `--scorer` for each file or folder that makes the score but is not named in Verify or Guard, such as the test folder that `npm test` runs. Do not lock files that the goal needs you to edit.
 - If start says that the last line must hold exactly one number, add a filter to Verify that prints only the metric, and tell the user what you changed.
+- If the safety screen refuses a command, never hide the command in a script to get it through. Write it so that it still shows what it runs, for example `./bench.sh | awk ...` instead of `bash bench.sh | awk ...`, and tell the user what you changed. If that is not possible, ask the user: change the command, or run the loop by hand.
 - Tell the user the progress page path that start prints. It is a local file.
 - Exit code 0 means done. Exit code 2 means refused and nothing was undone: read the message and fix the cause, never go around it. Exit code 3 means that a limit is reached: do what the message says, then go to Summary.
 - If a command can take longer than your tool allows, run it in the background and wait for it. If it was cut off, run `scorekeeper resume <run>`.

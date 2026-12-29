@@ -2,6 +2,29 @@
 
 All notable changes to the autoresearch project are documented here.
 
+## v2.3.1 — A Script Keeps the Score (2026-12-29)
+
+**Theme:** Move the bookkeeping of the metric loop from the agent to a script, so that a stopped run can continue and every result has a record.
+
+The tests prove how the script behaves. Its effect on real model runs is not measured, so this release makes no claim of better results than v2.3.02.
+
+### Added
+- `scripts/scorekeeper.cjs`, the scorekeeper. It runs Verify and Guard, compares with the best result so far, repeats a noisy win two more times, keeps the commit or undoes it with `git revert`, and writes one record for each attempt. It does not reset or clean the working tree, so uncommitted work of the user stays.
+- The files that make the score are locked by their content, and an attempt that changes them is undone. `Scorer:` adds files that Verify and Guard do not name. This stops mistakes, not a determined cheat.
+- `/autoresearch --resume [folder]` continues a stopped run. It finishes an attempt that was cut off and screens the saved commands again. A results table from an older version works when Verify and Guard are given again.
+- `Time-Limit:` stops the loop after a set amount of active time.
+- `Final-Check:` is a second metric that runs only before and after the loop. The summary says if it improved too.
+- Each run folder has a local `progress.html` page with a chart and all attempts. It loads nothing from the internet.
+- A small benchmark in `benchmarks/` for maintainers. It is not part of the plugin.
+
+### Changed
+- The last line of Verify must hold exactly one number. Before, the agent picked the number from the output. The examples in the README and the guides now print one number.
+- Fork-and-flush branches use the same script and the same rules.
+
+### Known limits
+- The script needs Node.js and bash. Without them the agent follows the same rules by hand, and `--resume`, `Time-Limit`, `Final-Check` and the progress page are not available.
+- The safety screen refuses some harmless commands, such as `bash bench.sh | awk '{print $4}'` and commands with `$VAR` or `$(...)`. The agent must rewrite the command in the open or ask the user, never hide it in a script.
+
 ## v2.3.02 — Reliable Hooks and Honest Wins (2026-12-29)
 
 **Theme:** Make the hooks safer, stop the main loop from keeping wins that are only noise, and make several command flags do what they say.

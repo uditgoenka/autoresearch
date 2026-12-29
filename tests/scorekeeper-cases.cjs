@@ -256,6 +256,15 @@ test('a failed undo changes nothing and resume finishes it', (lab) => {
   assert.deepStrictEqual(statuses(lab), ['baseline', 'discard']);
 });
 
+test('an attempt with an empty commit is undone', (lab) => {
+  lab.start();
+  lab.commit('5');
+  lab.git('commit', '--allow-empty', '-qm', 'experiment: empty');
+  assert.strictEqual(lab.keeper('try', RUN, 'x').code, 0);
+  assert.strictEqual(lab.read('value.txt'), '10\n');
+  assert.deepStrictEqual(statuses(lab), ['baseline', 'discard']);
+});
+
 // --- limits ---
 
 test('the iteration limit stops the next attempt', (lab) => {
@@ -465,6 +474,21 @@ test('the progress page shows every row, escapes text and loads nothing from out
   assert.ok(!/(src|href)=|https?:|@import|url\(/.test(page));
   lab.keeper('finish', RUN);
   assert.ok(!/http-equiv="refresh"/.test(lab.read(`${RUN}/progress.html`)));
+});
+
+test('the progress page stays readable on a narrow screen', (lab) => {
+  lab.start();
+  lab.commit('12');
+  lab.keeper('try', RUN, 'cache');
+  const page = lab.read(`${RUN}/progress.html`);
+  const rule = (selector) => page.split(`${selector}{`)[1].split('}')[0];
+  assert.match(rule('pre'), /white-space:pre-wrap/);
+  assert.match(rule('th,td'), /white-space:nowrap/);
+  assert.match(rule('.wide'), /overflow-x:auto/);
+  assert.match(page, /<div class="wide"[^>]*tabindex="0"[^>]*><table>/);
+  assert.match(page, /<td class="text">cache<\/td>/);
+  assert.match(page, /<td>\d{4}-\d\d-\d\d \d\d:\d\d<\/td>/);
+  assert.ok(!/<td>[0-9a-f]{40}<\/td>/.test(page));
 });
 
 test('it works from a subfolder and with odd file names', (lab) => {

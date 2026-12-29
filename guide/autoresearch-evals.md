@@ -58,7 +58,7 @@ Add to any looping command to trigger evals automatically:
 /autoresearch
 Iterations: 25
 Goal: Reduce bundle size below 200KB
-Verify: npm run build 2>&1 | grep "First Load JS"
+Verify: npm run build 2>&1 | grep "First Load JS shared" | grep -oE "[0-9.]+ kB"
 --evals
 --evals-interval 5
 ```
@@ -226,7 +226,7 @@ Iterations: 15
 /autoresearch
 Iterations: 25
 Goal: Reduce bundle size below 200KB
-Verify: npm run build 2>&1 | grep "First Load JS"
+Verify: npm run build 2>&1 | grep "First Load JS shared" | grep -oE "[0-9.]+ kB"
 
 # After loop completes:
 /autoresearch:evals --recommend
@@ -238,7 +238,7 @@ Verify: npm run build 2>&1 | grep "First Load JS"
 /autoresearch
 Iterations: 50
 Goal: Increase test coverage to 90%
-Verify: npm test -- --coverage | grep "All files"
+Verify: npm test -- --coverage | grep "All files" | awk '{print $10}'
 --evals-interval 5
 ```
 

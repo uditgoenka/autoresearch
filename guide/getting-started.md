@@ -118,7 +118,7 @@ The 13 subcommands below are unchanged. The orchestrator is a mode of the root c
 Goal: Increase test coverage from 72% to 90%
 Scope: src/**/*.test.ts, src/**/*.ts
 Metric: coverage % (higher is better)
-Verify: npm test -- --coverage | grep "All files"
+Verify: npm test -- --coverage | grep "All files" | awk '{print $10}'
 ```
 
 That's it. Claude reads all files, establishes a baseline, and starts iterating.
@@ -131,7 +131,7 @@ Iterations: 10
 Goal: Increase test coverage from 72% to 90%
 Scope: src/**/*.test.ts, src/**/*.ts
 Metric: coverage % (higher is better)
-Verify: npm test -- --coverage | grep "All files"
+Verify: npm test -- --coverage | grep "All files" | awk '{print $10}'
 ```
 
 Run 10 iterations first. Review the TSV log. If the approach looks right, remove the limit.

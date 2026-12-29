@@ -97,7 +97,7 @@ Launch? → [Bounded: 25] [Unlimited] [Copy only]
 [Context]  Detected: Node.js, Express, custom bench script
 [Scope]    src/api/**/*.ts, src/services/**/*.ts (23 files)
 [Metric]   p95 response time in ms (lower is better)
-[Verify]   npm run bench:api | grep "p95"
+[Verify]   npm run bench:api | grep "p95" | awk '{print $2}'
 [Dry run]  Exit 0 — Baseline: 187ms
 ```
 
@@ -108,7 +108,7 @@ Launch? → [Bounded: 25] [Unlimited] [Copy only]
 
 [Scope]    src/**/*.tsx, src/**/*.ts (127 files)
 [Metric]   Bundle size in KB (lower is better)
-[Verify]   npm run build 2>&1 | grep "First Load JS" | awk '{print $4}'
+[Verify]   npm run build 2>&1 | grep "First Load JS shared" | grep -oE "[0-9.]+ kB"
 [Dry run]  Exit 0 — Baseline: 287KB
 ```
 
@@ -146,7 +146,7 @@ Launch? → [Bounded: 25] [Unlimited] [Copy only]
   Goal: Reduce bundle size below 200KB
   Scope: src/**/*.tsx, src/**/*.ts
   Metric: bundle size in KB (lower is better)
-  Verify: npm run build 2>&1 | grep "First Load JS" | awk '{print $4}'
+  Verify: npm run build 2>&1 | grep "First Load JS shared" | grep -oE "[0-9.]+ kB"
   Guard: npm test
 
 Baseline: 287KB
@@ -172,7 +172,7 @@ Iterations: 25
 Goal: Reduce p95 API response time to under 100ms
 Scope: src/api/**/*.ts
 Metric: p95 latency in ms (lower is better)
-Verify: npm run bench:api | grep "p95"
+Verify: npm run bench:api | grep "p95" | awk '{print $2}'
 Guard: npm test
 ```
 

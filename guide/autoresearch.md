@@ -103,6 +103,9 @@ Final-Check: node bench.js --set unseen
 - Undo adds `git revert` commits. It does not reset or clean your working tree, so your uncommitted work and other files stay.
 - The files that make the score are locked by their content. An attempt that changes them is undone.
 - It stops mistakes, not a determined cheat: the agent can reach the same files as the script.
+- The safety screen also refuses some harmless commands, because it cannot see what they will run. Examples are
+  `bash bench.sh | awk '{print $4}'` and commands with `$SIZE` or `$(...)`. Write the real value, or use
+  `./bench.sh | awk '{print $4}'`. The agent must not hide a refused command in a script. It tells you what it changed, or asks you.
 - The script needs Node.js and bash. On a machine that cannot run the script, the agent follows the same rules by hand,
   and `--resume`, `Time-Limit`, `Final-Check` and the progress page are not available.
 

@@ -296,18 +296,21 @@ function chart(run) {
 }
 
 function page(run) {
-  const cells = (r) => [r.iteration, r.status, r.metric, r.delta, r.guard, r.commit, r.description, r.ts];
+  const minute = (ts) => String(ts).replace(/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d).*Z$/, '$1 $2');
+  const cells = (r) => [r.iteration, r.status, r.metric, r.delta, r.guard, short(r.commit)].map((c) => `<td>${escapeHtml(c)}</td>`).join('')
+    + `<td class="text">${escapeHtml(r.description)}</td><td>${escapeHtml(minute(r.ts))}</td>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">${run.finish ? '' : '<meta http-equiv="refresh" content="10">'}
 <meta name="viewport" content="width=device-width"><title>Autoresearch progress</title>
 <style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:2rem auto;padding:0 1rem}
-table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.3rem .6rem;border-bottom:1px solid #8886;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}.wide{overflow-x:auto}table{border-collapse:collapse;width:100%}
+th,td{text-align:left;vertical-align:top;padding:.3rem .6rem;border-bottom:1px solid #8886;white-space:nowrap}td.text{white-space:normal;overflow-wrap:anywhere;min-width:14rem}
 svg{width:100%}circle{stroke:currentColor;stroke-width:2;fill:none}.kept{fill:currentColor}</style></head>
 <body><h1>${escapeHtml(run.config.goal || 'Autoresearch loop')}</h1>
 <pre>${escapeHtml(summary(run))}</pre>
 ${chart(run)}
-<table><thead><tr>${['Iteration', 'Status', 'Metric', 'Change', 'Guard', 'Commit', 'Description', 'Time'].map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead>
-<tbody>${run.rows.map((r) => `<tr>${cells(r).map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).reverse().join('\n')}</tbody></table>
+<div class="wide" role="region" aria-label="All attempts" tabindex="0"><table><thead><tr>${['Iteration', 'Status', 'Metric', 'Change', 'Guard', 'Commit', 'Description', 'Time (UTC)'].map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead>
+<tbody>${run.rows.map((r) => `<tr>${cells(r)}</tr>`).reverse().join('\n')}</tbody></table></div>
 </body></html>
 `;
 }
@@ -389,7 +392,8 @@ function undo(base, tried) {
   const planned = fs.existsSync(todo) ? /^revert ([0-9a-f]+)/m.exec(fs.readFileSync(todo, 'utf8'))?.[1] : null;
   if (ours.some((sha) => sha === stopped || (planned && sha.startsWith(planned)))) git('revert', '--abort');
   if (head() !== tried) throw new Refusal(`New commits are on top of the attempt ${short(tried)}, so it was not undone. Revert it yourself, then run resume.`);
-  const run = gitRun(['revert', '--no-edit', ...ours]);
+  // git stops at an empty commit, because there is nothing in it to undo.
+  const run = gitRun(['revert', '--no-edit', ...ours.filter((sha) => !sameTree(sha, `${sha}^`))]);
   if (run.status !== 0) {
     gitRun(['revert', '--abort']);
     throw new Refusal(`The attempt ${short(tried)} could not be undone: ${oneLine(run.stderr + run.stdout)}\nFix the cause, then run resume.`);

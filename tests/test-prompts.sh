@@ -87,6 +87,8 @@ for root in .claude/commands claude-plugin/commands; do
   check "a refusal is not worked around" has "$keeper" 'exit code 2[^.]*fix the cause'
   check "the loop is set up before the script starts" \
     before "$(line_of "$LOOP" '## Protect the Scorer')" "$(line_of "$LOOP" 'scorekeeper start --out')"
+  check "a refused command is never hidden in a script" has "$keeper" 'safety screen refuses[^.]*never hide the command in a script'
+  check "a refused command is rewritten in the open or the user decides" has "$keeper" 'tell the user what you changed[^.]*\. [^.]*ask the user'
   check "each attempt is scored by the script" has "$verify" 'scorekeeper try <run> '
   check "the script does the undo" has "$verify" 'do not revert[^.]*yourself'
   check "the bar is the best result" has "$verify" 'compares? [^.]*with the best result'
@@ -170,6 +172,12 @@ done
 check "guide: says where the script cannot run" has "$(tr '\n' ' ' <<<"$LOOP_GUIDE")" 'cannot run the script'
 check "guide: says that the locks do not stop a determined cheat" has "$(tr '\n' ' ' <<<"$LOOP_GUIDE")" 'not a determined cheat'
 check "guide: no example prints a whole table row as the metric" test "$(grep -c 'grep "All files"$' "$REPO_ROOT/guide/autoresearch.md")" = 0
+
+check "guide: says which harmless commands the safety screen refuses" has "$(tr '\n' ' ' <<<"$LOOP_GUIDE")" 'safety screen also refuses some harmless commands'
+for doc in "$REPO_ROOT/README.md" "$REPO_ROOT"/guide/*.md; do
+  check "${doc#"$REPO_ROOT"/}: no Verify example prints a whole row or a unit glued to the number" \
+    test "$(grep -cE "Verify.*(grep [\"'](All files|p95|First Load JS)[\"']$|First Load JS\" \| awk|\{\{\.Size\}\}\"$)" "$doc")" = 0
+done
 
 printf '\n--- guide: fork-and-flush ---\n'
 GUIDE="$REPO_ROOT/guide/autoresearch.md"
