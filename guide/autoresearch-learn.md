@@ -267,7 +267,7 @@ learn/{YYMMDD}-{HHMM}-{slug}/
 Update reads existing docs first, then surgically refreshes stale sections while preserving structure and custom additions. Init generates from scratch.
 
 **Q: Can I run `:learn` in CI?**
-Yes. Use `--mode check` for a read-only health gate. `learn-results.tsv` is parseable for CI reporting.
+Yes. Use `--mode check` for a read-only health report. It prints the report in the reply and writes no files. The other modes write `learn-results.tsv`, which CI can parse.
 
 **Q: What if the scout finds very little code?**
 Claude stops and warns you to verify source files exist or to narrow scope.

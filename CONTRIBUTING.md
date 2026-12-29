@@ -36,7 +36,7 @@ The canonical source is `.claude/`. After making changes, run the transform to s
 ./scripts/transform.sh --muse       # Muse only
 ```
 
-## Repository Structure (v2.2.3)
+## Repository Structure (v2.3.02)
 
 ```
 autoresearch/
@@ -164,6 +164,8 @@ For maintainer workflows, the canonical checks are:
 - `bash tests/test-maintenance.sh` — transform idempotence and release-prep guards
 - `bash tests/test-hooks.sh` — Claude hook contracts and fail-open behavior
 - `bash tests/test-pi.sh` — pi extension guardrail contracts (ported hooks) and TypeScript type-check
+- `bash tests/test-properties.sh` — seeded property and fuzz checks for hooks and scripts
+- `bash tests/test-prompts.sh` — command prompts keep their required rules
 
 ## Release Process
 

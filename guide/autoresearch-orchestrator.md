@@ -110,7 +110,7 @@ The orchestrator classifies your goal into one of 9 archetypes and selects a sta
 | `fix-broken` | "fix the login bug", "tests are failing" | Orchestration loop | debug → fix → regression |
 | `ship-ready` | "make this shippable", "get this to production" | Orchestration loop | regression → fix → ship |
 | `optimize-metric` | "make the API faster", "reduce bundle size" | Orchestration loop | plan (internal) → core loop |
-| `harden` | "security-harden the auth module", "close the XSS" | Orchestration loop | security → fix → security |
+| `harden` | "security-harden the auth module", "run an OWASP audit", "lock down the API" | Orchestration loop | security → fix → security |
 | `build-feature` | "build this feature TDD", "implement the checkout flow" | Orchestration loop | scenario → fix (TDD-ladder) |
 | `explore` | "explore what could go wrong here" | Single-pass dispatch | scenario |
 | `document` | "document this codebase", "generate API docs" | Single-pass dispatch | learn |

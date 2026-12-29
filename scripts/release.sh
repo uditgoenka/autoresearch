@@ -115,7 +115,7 @@ git commit -m "chore(release): prepare $TAG for explicit publication" \
   -m "Confidence: high" \
   -m "Scope-risk: moderate" \
   -m "Directive: Do not merge, tag, or publish from release preparation automation" \
-  -m "Tested: hooks, orchestrator, regression, maintenance, install, transform parity, version parity" \
+  -m "Tested: hooks, pi, orchestrator, regression, maintenance, install, properties, prompts, transform parity, version parity" \
   -m "Not-tested: cross-platform matrix runs after PR creation"
 
 git push -u origin "$BRANCH"
@@ -138,7 +138,7 @@ $CHANGELOG
 ### Verified before publication
 - [x] Canonical transform produced no pre-existing drift
 - [x] Claude, OpenCode, Codex, and Muse versions agree
-- [x] Hook, orchestrator, regression, maintenance, and install suites pass
+- [x] Hook, pi, orchestrator, regression, maintenance, install, property, and prompt suites pass
 - [x] Disposable clean installs execute bundled helpers
 - [ ] Pull-request matrix passes on Linux, macOS, and Windows/Git Bash
 - [ ] Owner explicitly approves merge

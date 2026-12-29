@@ -2,7 +2,7 @@
 
 ## Overview
 
-Autoresearch v2.3.01 ships as a modular, multi-platform autonomous iteration framework. The canonical source lives in `.claude/`; `scripts/transform.sh` produces OpenCode, Codex, Muse, and the checked-in Claude plugin distribution while refreshing bundled runtime helpers in each generated skill package. There is no compiled code and near-zero runtime dependencies.
+Autoresearch v2.3.02 ships as a modular, multi-platform autonomous iteration framework. The canonical source lives in `.claude/`; `scripts/transform.sh` produces OpenCode, Codex, Muse, and the checked-in Claude plugin distribution while refreshing bundled runtime helpers in each generated skill package. There is no compiled code and near-zero runtime dependencies.
 
 ## File Inventory
 
@@ -30,8 +30,8 @@ Autoresearch v2.3.01 ships as a modular, multi-platform autonomous iteration fra
 | `.claude/skills/autoresearch/references/predict-personas.md` | 5 default expert personas used by predict subcommand |
 | `.claude/skills/autoresearch/references/reason-judge-protocol.md` | Blind judge scoring protocol for reason subcommand |
 | `.claude/skills/autoresearch/references/security-checklist.md` | STRIDE + OWASP checklist used by security subcommand |
-| `claude-plugin/.claude-plugin/plugin.json` | Claude Code plugin metadata — version 2.3.01 |
-| `plugins/autoresearch/.codex-plugin/plugin.json` | Codex plugin metadata — version 2.3.01-codex.0 |
+| `claude-plugin/.claude-plugin/plugin.json` | Claude Code plugin metadata — version 2.3.02 |
+| `plugins/autoresearch/.codex-plugin/plugin.json` | Codex plugin metadata — version 2.3.02-codex.0 |
 | `scripts/transform.sh` | Canonical transform that generates all platform distributions from `.claude/` source |
 | `scripts/install.sh` | Guided interactive installer |
 | `README.md` | Project README with installation, usage, FAQ |
@@ -94,5 +94,7 @@ The main verification routes live in the scripts themselves:
 - `bash scripts/transform.sh` — regenerate all platform distributions and bundled runtime helpers
 - `bash tests/test-maintenance.sh` — transform idempotence, selective transforms, release-prep guards
 - `bash tests/test-hooks.sh` — Claude hook contracts, fail-open behavior, and redacted diagnostics
+- `bash tests/test-properties.sh` — seeded property and fuzz checks for hooks and scripts
+- `bash tests/test-prompts.sh` — command prompts keep their required rules
 
 See also: [Project Overview](project-overview-pdr.md) | [System Architecture](system-architecture.md) | [Code Standards](code-standards.md)
