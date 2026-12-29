@@ -46,13 +46,15 @@ Iterations: <N | unlimited — default: 25>
 
 ## What Happens Each Iteration
 
+Before the loop, the results folder and TSV header are created, then the baseline runs `Verify` 3 times. The spread between those runs is the noise: a later gain must be larger than it to count. Verify and Guard are screened for dangerous commands, and the loop never edits the files that produce the score.
+
 1. Read codebase, git history, and results log
 2. Pick highest-impact change based on prior results
 3. Make ONE atomic change — explainable in one sentence
 4. Commit (so rollback is always clean)
 5. Run `Verify`, extract the metric
 6. Run `Guard` (if set)
-7. Metric improved + guard passed → **keep** | Metric worse → `git revert` | Guard failed → rework (max 2 attempts)
+7. Metric improved by more than the baseline noise + guard passed → **keep** | Metric unchanged, worse, or within the noise → `git revert` | Guard failed → rework (max 2 attempts)
 8. Log result to TSV, move to next iteration
 
 ---
@@ -211,7 +213,9 @@ gets it out:
 1. Take the best commit so far (the incumbent) and protect it.
 2. Start K fresh agents from it (default 4) that see only the files and the results TSV, not the leader's
    reasoning.
-3. Run each for a small budget (about 6% of the total), keep the best, and let that branch lead.
+3. Run each for a small budget (about 6% of the total), keep the best, and let that branch lead. A branch
+   only beats the incumbent with a gain larger than the baseline noise, and a branch that edits the scorer
+   (Verify, Guard, or a file they run or read) cannot win.
 
 Rounds run on a fixed schedule, at 33% and 66% of the iteration budget, plus early when 5 iterations pass with
 no `keep`. The paper found plateau-triggered rounds fire too late: small gains keep resetting the stall clock.
