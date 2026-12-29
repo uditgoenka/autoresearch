@@ -149,7 +149,7 @@ export function extractPathTokens(command: string, cwd: string = process.cwd()):
       for (const base of bases) tokens.push({ token, base });
     };
     const executable = basename(segmentTokens[0] || "");
-    if (executable === "popd") folder.followed = folder.pushed.pop() || cwd;
+    if (executable === "popd") folder.followed = folder.pushed.pop() || folder.followed;
     if (executable === "cd" || executable === "pushd") {
       if (executable === "pushd") folder.pushed.push(folder.followed);
       const target = segmentTokens.slice(1).find((t) => !t.startsWith("-"));

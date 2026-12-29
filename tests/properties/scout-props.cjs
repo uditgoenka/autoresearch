@@ -35,7 +35,6 @@ const SCOPE_CASES = [
   [false, 'cd node_modules & cat index.js'],
   [false, 'x=$(cd dist && pwd); cat package.json'],
   [false, '(cd src && ls); cat index.js'],
-  [false, 'cd node_modules; popd; cat index.js'],
   [false, 'cd ~/node_modules && cat index.js'],
   // A background job is the whole list before `&`, over line breaks and groups too.
   [false, 'cd node_modules && ls & cat index.js'],
@@ -52,13 +51,11 @@ const SCOPE_CASES = [
   [false, 'ls | cd node_modules; cat index.js'],
   [false, 'ls |& cd node_modules; cat index.js'],
   [false, 'ls | while read f; do cd node_modules; done; cat index.js'],
-  [false, '{ cd node_modules; ls; }; cat index.js'],
-  [false, 'if true; then cd node_modules; fi; cat index.js'],
-  [false, 'for done in 1; do cd node_modules; done; cat index.js'],
-  [false, 'until cd node_modules; do ls; done; cat index.js'],
-  [false, 'select d in 1; do cd node_modules; done; cat index.js'],
-  [false, '{ x=(a\n}\n); cd node_modules; }; cat index.js'],
-  [false, 'go() { cd node_modules; }; cat index.js'],
+  [false, 'if true; then cd node_modules; fi | wc -l; cat index.js'],
+  [false, 'until cd node_modules; do ls; done | wc -l; cat index.js'],
+  [false, 'for d in 1; do cd node_modules; done | wc -l; cat index.js'],
+  [false, 'for done in 1; do cd node_modules; done | wc -l; cat index.js'],
+  [false, 'select d in 1; do cd node_modules; done | wc -l; cat index.js'],
   [false, '(case $x in a) cd node_modules;; esac; cd node_modules); cat index.js'],
   [false, 'sudo cd node_modules; cat index.js'],
   [false, 'env cd node_modules; cat index.js'],
@@ -78,6 +75,27 @@ const SCOPE_CASES = [
   [false, "cd node_modules && sh -c 'cd ../src && cat a.js'"],
   [false, "cd node_modules && eval 'cd ../src && cat a.js'"],
   [false, 'pushd node_modules; (popd; cat index.js)'],
+  [false, 'go() { cd node_modules; }; cat index.js'],
+  [false, 'go ( )\n{\ncd node_modules\n}\ncat index.js'],
+  [false, 'function go { cd node_modules; ls; }; cat index.js'],
+  [false, 'function go {\ncd node_modules\n}\ncat index.js'],
+  [false, 'function go()\n{\ncd node_modules\n}\ncat index.js'],
+  [false, '{ cd node_modules; } & cat index.js'],
+  [false, '({ cd node_modules; }); cat index.js'],
+  [false, '{ cd node_modules; cd ..; }; cat index.js'],
+  // Braces, if, loops and case run in the current shell, so their cd carries on.
+  [true, '{ cd node_modules; ls; }; cat x.js'],
+  [true, 'if true; then cd node_modules; fi; cat x.js'],
+  [true, 'for done in 1; do cd node_modules; done; cat x.js'],
+  [true, 'while true; do cd node_modules; break; done; cat x.js'],
+  [true, 'until cd node_modules; do ls; done; cat x.js'],
+  [true, 'select d in 1; do cd node_modules; done; cat x.js'],
+  [true, 'case $x in a) cd node_modules;; esac; cat x.js'],
+  [true, '{ { cd node_modules; }; }; cat x.js'],
+  [true, 'go() { ls; }; { cd node_modules; }; cat x.js'],
+  [true, 'x=(); { cd node_modules; }; cat x.js'],
+  // popd with nothing pushed fails and stays where it is.
+  [true, 'cd node_modules; popd; cat x.js'],
   // Inside its scope, and with no scope, the cd still counts.
   [true, '(cd node_modules && cat x.js)'],
   [true, "sh -c 'cd node_modules && cat x.js'"],
@@ -184,18 +202,21 @@ function run({ adapter, root, other, seed, cases }) {
     failure: wrong.length ? JSON.stringify(wrong) : null,
   });
 
-  // Random nested commands against a small model: a scope starts in the current folder and
-  // hands nothing back, so only an unscoped cd moves the commands after it.
+  // Random nested commands against a small model: a scope starts in the current folder.
+  // Those in SCOPES hand nothing back; those in GROUPS run in the same shell, so their cd carries on.
   const quote = (text) => `'${text.replace(/'/g, "'\\''")}'`;
   const SCOPES = [
     (body) => `(${body})`,
     (body) => `sh -c ${quote(body)}`,
     (body) => `bash -c ${quote(body)}`,
     (body) => `x=$(${body})`,
-    (body) => `{ ${body}; }`,
     (body) => `(${body}) &`,
     (body) => `{ ${body}; } | wc -l`,
+  ];
+  const GROUPS = [
+    (body) => `{ ${body}; }`,
     (body) => `if true; then ${body}; fi`,
+    (body) => `for i in 1; do ${body}; done`,
   ];
   const reaches = (from, target) => [root, from].some((base) => adapter.blocked(`cat ${path.posix.join(base, target)}`, root));
   const script = (from, depth) => {
@@ -209,7 +230,9 @@ function run({ adapter, root, other, seed, cases }) {
       let step;
       if (roll < 0.35 && depth < 3) {
         const inner = script(folder, depth + 1);
-        step = pick(SCOPES)(inner.text);
+        const group = rand() < 0.3;
+        step = pick(group ? GROUPS : SCOPES)(inner.text);
+        if (group) folder = inner.folder;
         blocked = blocked || inner.blocked;
       } else if (roll < 0.7) {
         const dir = pick([...ALLOWED_DIRS, 'node_modules', 'dist', '..', '..']);
@@ -229,7 +252,7 @@ function run({ adapter, root, other, seed, cases }) {
       if (separator !== ' && ') listStart = folder;
       text += step + (i === steps - 1 ? '' : separator);
     }
-    return { text: text.endsWith('&') ? `${text} true` : text, blocked };
+    return { text: text.endsWith('&') ? `${text} true` : text, blocked, folder };
   };
   check('nested scopes agree with a model of where each command runs', () => {
     const { text, blocked } = script(root, 0);

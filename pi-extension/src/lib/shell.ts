@@ -71,9 +71,13 @@ function tokenizeShell(command: string, root: ShellScope): TokenizeResult {
   let stage = childScope(list);
   let joined = false;
   const groups: { end: string; list: ShellScope; stage: ShellScope }[] = [];
+  // Only `( )` runs in a subshell; `{ }`, if, loops and case run in the current shell.
+  // A function body does not run where it is defined, so its cd does not count there.
+  let functionBody = false;
   const openGroup = (end: string) => {
     groups.push({ end, list, stage });
-    list = childScope(childScope(stage, true));
+    list = childScope(childScope(stage, functionBody || end === ")"));
+    functionBody = false;
     stage = childScope(list);
   };
   // The `)` of a case pattern closes nothing, and no keyword closes a `(`.
@@ -99,7 +103,8 @@ function tokenizeShell(command: string, root: ShellScope): TokenizeResult {
   };
   const pushSegment = () => {
     pushToken();
-    for (const word of tokens) {
+    if (tokens[0] === "function") functionBody = true;
+    for (const word of tokens[0] === "function" ? tokens.slice(2) : tokens) {
       if (!SHELL_KEYWORD.test(word)) break;
       if (GROUP_END[word]) openGroup(GROUP_END[word]);
       else closeGroup(word);
@@ -213,6 +218,8 @@ function tokenizeShell(command: string, root: ShellScope): TokenizeResult {
         openGroup(")");
       } else if (char === ")") {
         closeGroup(")");
+        // `name()` starts a function; `name=()` is an empty array.
+        if (/[^\s=]\s*\(\s*$/.test(command.slice(0, i))) functionBody = true;
       } else if (char === "|") {
         if (command[i + 1] === "&") i += 1;
         // Every stage of a pipeline can run in its own subshell.
