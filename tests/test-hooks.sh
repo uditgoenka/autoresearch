@@ -1325,6 +1325,18 @@ scout_case 2 'cat node_modules/debug.log'
 scout_case 2 "cd $SCOUT_OTHER || cat node_modules/a.js"
 # /vault/ is anchored to the project root, so only the start folder sees it.
 scout_case 2 'cd src || cat vault/key.txt'
+# A cd in a subshell, sh -c or background job ends with it. More forms: tests/properties/scout-props.cjs.
+scout_case 0 '(cd dist && ls -la) ; cat src/a.js'
+scout_case 0 "sh -c 'cd node_modules && ls'; cat index.js"
+scout_case 0 'cd node_modules && ls & cat index.js'
+scout_case 0 'ls | cd node_modules; cat index.js'
+scout_case 2 '(cd node_modules && cat x.js)'
+scout_case 2 "sh -c 'cd node_modules && cat x.js'"
+scout_case 2 'cd node_modules && cat x.js & ls'
+# Braces, if and eval run in the current shell, so their cd carries on.
+scout_case 2 '{ cd node_modules; }; cat x.js'
+scout_case 2 'if true; then cd node_modules; fi; cat x.js'
+scout_case 2 "eval 'cd node_modules' && cat x.js"
 
 pushd "$SCOUT_PROJ" >/dev/null
 run_hook "scout-block.cjs" '{"session_id":"scout-cd","tool_name":"Read","tool_input":{"file_path":"debug.log"}}'

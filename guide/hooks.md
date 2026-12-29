@@ -25,7 +25,7 @@ Blocks file access to directories that waste context tokens.
 
 Log files (`*.log`) are not blocked, so a run can write and read its own logs.
 
-**Bash handling:** Smart argument parsing — only blocks actual file path arguments, not string literals that mention blocked patterns. After `cd DIR`, later paths are checked inside `DIR` and in the folder the command started in.
+**Bash handling:** Smart argument parsing — only blocks actual file path arguments, not string literals that mention blocked patterns. After `cd DIR`, later paths are checked inside `DIR` and in the folder the command started in. A `cd` inside `(...)`, `$(...)`, `sh -c`, a pipeline, a background job or a function body counts only until that part ends.
 
 **Build tool allowlist:** Commands starting with `npm`, `yarn`, `pnpm`, `bun`, `pip`, `cargo`, `go`, `rustc`, `make`, `cmake`, `mvn`, `gradle`, `docker`, `kubectl`, `terraform`, `helm`, `python`, `node` bypass blocking entirely.
 
