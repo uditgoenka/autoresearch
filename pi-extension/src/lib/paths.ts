@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { Ignore } from "./ignore.js";
-import { shellSegments } from "./shell.js";
+import { shellSegments, type ShellScope } from "./shell.js";
 
 export const BASELINE_PATTERNS = [
   "node_modules/",
@@ -22,7 +22,6 @@ export const BASELINE_PATTERNS = [
   ".terraform/",
   ".aws/",
   ".ssh/",
-  "*.log",
 ];
 
 export function findProjectRoot(startDir: string): string {
@@ -127,10 +126,36 @@ export function isRemoteOperand(token: string): boolean {
 }
 
 // Extract path-like tokens from a bash command string for scout-block.
-export function extractPathTokens(command: string): string[] {
-  const tokens: string[] = [];
+// After `cd DIR`, later paths in the same scope (see shellSegments) are checked inside DIR
+// and, in case the cd failed, in the folder the command started in. Tokens come back resolved.
+export function extractPathTokens(command: string, cwd: string = process.cwd()): string[] {
+  const tokens: Array<{ token: string; base: string }> = [];
+  const folders = new Map<ShellScope, { followed: string; pushed: string[] }>();
+  const folderOf = (scope: ShellScope): { followed: string; pushed: string[] } => {
+    let owner = scope;
+    while (owner.parent && !owner.detached) owner = owner.parent;
+    let folder = folders.get(owner);
+    if (!folder) {
+      const outer = owner.parent ? folderOf(owner.parent) : { followed: cwd, pushed: [] };
+      folder = { followed: outer.followed, pushed: [...outer.pushed] };
+      folders.set(owner, folder);
+    }
+    return folder;
+  };
   for (const segmentTokens of shellSegments(command)) {
+    const folder = folderOf(segmentTokens.scope!);
+    const bases = folder.followed === cwd ? [cwd] : [cwd, folder.followed];
+    const push = (token: string) => {
+      for (const base of bases) tokens.push({ token, base });
+    };
     const executable = basename(segmentTokens[0] || "");
+    if (executable === "popd") folder.followed = folder.pushed.pop() || folder.followed;
+    if (executable === "cd" || executable === "pushd") {
+      if (executable === "pushd") folder.pushed.push(folder.followed);
+      const target = segmentTokens.slice(1).find((t) => !t.startsWith("-"));
+      // Targets the hook cannot know (no argument, $VAR, ~) keep the start folder only.
+      folder.followed = target && !/^[$~]/.test(target) ? resolve(folder.followed, target) : cwd;
+    }
     const remoteShell = executable === "ssh" || executable === "tsh";
     if (remoteShell) {
       const localPathOptions = new Set(["-i", "-F", "-E", "-S"]);
@@ -155,17 +180,17 @@ export function extractPathTokens(command: string): string[] {
       for (let i = 1; i < segmentTokens.length; i++) {
         const token = segmentTokens[i];
         if (localPathOptions.has(token) && segmentTokens[i + 1]) {
-          tokens.push(segmentTokens[++i]);
+          push(segmentTokens[++i]);
         } else if (/^-[iFES].+/.test(token)) {
-          tokens.push(token.slice(2));
+          push(token.slice(2));
         } else if (token === "-o" && segmentTokens[i + 1]) {
           const value = segmentTokens[++i];
           const match = value.match(
             /^(?:IdentityFile|UserKnownHostsFile|GlobalKnownHostsFile|CertificateFile)(?:=|\s+)(.+)$/i,
           );
-          if (match) tokens.push(match[1]);
+          if (match) push(match[1]);
         } else if (/^-o(?:IdentityFile|UserKnownHostsFile|GlobalKnownHostsFile|CertificateFile)=/i.test(token)) {
-          tokens.push(token.slice(token.indexOf("=") + 1));
+          push(token.slice(token.indexOf("=") + 1));
         } else if (optionsWithValue.has(token)) {
           i += 1;
         } else if (!token.startsWith("-")) {
@@ -180,13 +205,16 @@ export function extractPathTokens(command: string): string[] {
         ? segmentTokens.slice(2)
         : segmentTokens;
     for (const token of candidates) {
-      if (!isRemoteOperand(token)) tokens.push(token);
+      if (segmentTokens.scripts?.includes(token)) continue;
+      if (!isRemoteOperand(token)) push(token);
     }
   }
-  return tokens.filter((t) => {
-    if (!t || t.startsWith("-")) return false;
-    return t.includes("/") || t.startsWith(".") || /\.[a-z]{1,6}$/.test(t);
-  });
+  return tokens
+    .filter(({ token: t }) => {
+      if (!t || t.startsWith("-")) return false;
+      return t.includes("/") || t.startsWith(".") || /\.[a-z]{1,6}$/.test(t);
+    })
+    .map(({ token, base }) => resolve(base, token));
 }
 
 // Bash sensitivity classification for privacy-block.

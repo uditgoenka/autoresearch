@@ -60,7 +60,26 @@ function loadSessionState(stdin) {
 }
 
 function saveSessionState(stdin, state) {
-  fs.writeFileSync(sessionStatePath(stdin), JSON.stringify(state, null, 2));
+  // Hooks run in parallel: rename is atomic, so no reader sees a half-written file.
+  const target = sessionStatePath(stdin);
+  const temp = `${target}.${process.pid}`;
+  try {
+    fs.writeFileSync(temp, JSON.stringify(state, null, 2));
+    // Windows refuses to replace a file another process has open; readers close it within
+    // milliseconds, so retry briefly (at most about 100 ms) before giving up.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        fs.renameSync(temp, target);
+        return;
+      } catch (error) {
+        if (attempt >= 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      }
+    }
+  } catch (error) {
+    try { fs.unlinkSync(temp); } catch { /* temp was never written */ }
+    throw error;
+  }
 }
 
 function incrementCounter(stdin, field) {
@@ -140,7 +159,19 @@ function findRecentTsv(cwd, maxAgeMinutes) {
   return best;
 }
 
-function tokenizeShell(command) {
+// A cd moves the commands after it only up to the end of its own scope. A detached
+// scope starts in its parent's folder and hands nothing back; any other scope is the
+// same place as its parent. `detached` can turn true late: `&` comes after its list.
+function childScope(parent, detached = false) {
+  return { parent, detached };
+}
+
+const SHELL_KEYWORD = /^(?:if|then|elif|else|fi|while|until|do|done|for|case|esac|select|time|!|\{|\})$/;
+const GROUP_END = { '{': '}', if: 'fi', while: 'done', until: 'done', for: 'done', select: 'done', case: 'esac' };
+
+// Returns segments (token lists with a `scope`) and substitutions, where `at` is the
+// number of segments that come before the substitution.
+function tokenizeShell(command, root) {
   const segments = [];
   const substitutions = [];
   let tokens = [];
@@ -164,10 +195,53 @@ function tokenizeShell(command) {
     if (token) tokens.push(token);
     token = '';
   };
+  // A list is `a && b | c`; a stage is one command or group in it.
+  let list = childScope(root);
+  let stage = childScope(list);
+  let joined = false;
+  const groups = [];
+  // Only `( )` runs in a subshell; `{ }`, if, loops and case run in the current shell.
+  // A function body does not run where it is defined, so its cd does not count there.
+  let functionBody = false;
+  const openGroup = (end) => {
+    groups.push({ end, list, stage });
+    list = childScope(childScope(stage, functionBody || end === ')'));
+    functionBody = false;
+    stage = childScope(list);
+  };
+  // The `)` of a case pattern closes nothing, and no keyword closes a `(`.
+  const closeGroup = (end) => {
+    for (let g = groups.length - 1; g >= 0; g--) {
+      if (groups[g].end === end) {
+        ({ list, stage } = groups[g]);
+        groups.length = g;
+        return;
+      }
+      if (groups[g].end === (end === ')' ? 'esac' : ')')) return;
+    }
+  };
+  const addSegment = (words, scope) => {
+    if (words.length) segments.push(Object.assign(words, { scope }));
+  };
+  const addSubstitution = (text) => {
+    substitutions.push({ text, at: segments.length, scope: childScope(stage, true) });
+  };
+  const addHeredocBody = () => {
+    const { at, scope } = heredocs[0];
+    if (heredocBody) substitutions.push({ text: heredocBody, at, scope });
+  };
   const pushSegment = () => {
     pushToken();
-    if (tokens.length) segments.push(tokens);
-    for (const at of forks) if (tokens.length > at) segments.push(tokens.slice(at));
+    if (tokens[0] === 'function') functionBody = true;
+    for (const word of tokens[0] === 'function' ? tokens.slice(2) : tokens) {
+      if (!SHELL_KEYWORD.test(word)) break;
+      if (GROUP_END[word]) openGroup(GROUP_END[word]);
+      else closeGroup(word);
+      // The next word is a name or a value, not a command.
+      if (/^(?:for|select|case)$/.test(word)) break;
+    }
+    addSegment(tokens, stage);
+    for (const at of forks) addSegment(tokens.slice(at), childScope(stage, true));
     forks.length = 0;
     tokens = [];
   };
@@ -180,7 +254,7 @@ function tokenizeShell(command) {
       const line = command.slice(i, end);
       // Bash ends a heredoc only on a line that equals the word exactly.
       if ((heredocs[0].strip ? line.replace(/^\t+/, '') : line) === heredocs[0].word) {
-        if (shellFed && heredocBody) substitutions.push(heredocBody);
+        if (shellFed) addHeredocBody();
         heredocs.shift();
         heredocBody = '';
       } else heredocBody += line + '\n';
@@ -221,7 +295,7 @@ function tokenizeShell(command) {
         }
       }
       i -= 1;
-      substitutions.push(inner);
+      addSubstitution(inner);
       token += '$()';
       continue;
     }
@@ -231,7 +305,7 @@ function tokenizeShell(command) {
         if (command[i] === '\\' && i + 1 < command.length) inner += command[i++] + command[i];
         else inner += command[i];
       }
-      substitutions.push(inner);
+      addSubstitution(inner);
       token += '``';
       continue;
     }
@@ -249,14 +323,35 @@ function tokenizeShell(command) {
     }
     if (!quote && char === '&' && command[i + 1] === '>') {
       pushToken();
-      if (tokens.length) segments.push([...tokens]);
+      addSegment([...tokens], childScope(stage, true));
       ampRedirect = true;
       continue;
     }
     if (!quote && (char === '\n' || char === ';' || char === '|' || char === '&' || char === '(' || char === ')')) {
+      const emptyLine = char === '\n' && !tokens.length && !token;
       pushSegment();
-      if (char === '|' && command[i + 1] === '|') i += 1;
-      if (char === '&' && command[i + 1] === '&') i += 1;
+      const doubled = (char === '|' || char === '&') && command[i + 1] === char;
+      if (doubled) {
+        i += 1;
+        stage = childScope(list);
+      } else if (char === '(') {
+        openGroup(')');
+      } else if (char === ')') {
+        closeGroup(')');
+        // `name()` starts a function; `name=()` is an empty array.
+        if (/[^\s=]\s*\(\s*$/.test(command.slice(0, i))) functionBody = true;
+      } else if (char === '|') {
+        if (command[i + 1] === '&') i += 1;
+        // Every stage of a pipeline can run in its own subshell.
+        stage.detached = true;
+        stage = childScope(list, true);
+      } else if (!(joined && emptyLine)) {
+        // `a && b &` runs all of `a && b` in the background.
+        if (char === '&') list.detached = true;
+        list = childScope(list.parent);
+        stage = childScope(list);
+      }
+      joined = doubled || char === '|' || (joined && emptyLine);
       lineStart = char === '\n';
       continue;
     }
@@ -286,7 +381,7 @@ function tokenizeShell(command) {
           (command[end] !== undefined && !/[ \t\n;|&<>)]/.test(command[end])) ||
           /[$`]/.test(match ? match[0] : '')
         ) {
-          heredocs.push({ word: '\n', strip });
+          heredocs.push({ word: '\n', strip, at: segments.length, scope: childScope(stage, true) });
         } else if (match) {
           // Remove quotes as bash does: single quotes keep everything, double quotes
           // unescape only $ ` " \, and an unquoted backslash keeps the next character.
@@ -295,7 +390,7 @@ function tokenizeShell(command) {
             (_m, sq, dq, esc) =>
               sq ?? (dq !== undefined ? dq.replace(/\\([$`"\\])/g, '$1') : (esc ?? '')),
           );
-          heredocs.push({ word, strip });
+          heredocs.push({ word, strip, at: segments.length, scope: childScope(stage, true) });
         }
       }
       continue;
@@ -306,7 +401,7 @@ function tokenizeShell(command) {
   pushSegment();
   // A heredoc with no end line runs to the end of the command; check it so a
   // misread delimiter cannot hide later lines.
-  if (heredocBody && (shellFed || heredocs.length)) substitutions.push(heredocBody);
+  if (heredocs.length) addHeredocBody();
   return { segments, substitutions };
 }
 
@@ -360,28 +455,43 @@ function unwrapCommand(tokens) {
   return tokens.slice(index).concat(moved);
 }
 
-function shellSegments(command, depth = 0) {
+// Segments come in the order the shell reaches them, each with the scope it runs in.
+function shellSegments(command, depth = 0, root = { detached: true }) {
   if (depth > 8 || typeof command !== 'string') return [];
-  const parsed = tokenizeShell(command);
+  const parsed = tokenizeShell(command, root);
   const segments = [];
-  for (const original of parsed.segments) {
+  const substitutions = parsed.substitutions.sort((a, b) => a.at - b.at);
+  const addSubstitutions = (before) => {
+    while (substitutions.length && substitutions[0].at <= before) {
+      const { text, scope } = substitutions.shift();
+      segments.push(...shellSegments(text, depth + 1, scope));
+    }
+  };
+  for (const [index, original] of parsed.segments.entries()) {
+    addSubstitutions(index);
+    let scope = original.scope;
     if (path.basename(original[0] || '').toLowerCase() === 'env') {
       const splitIndex = original.findIndex((item) => item === '-S' || item === '--split-string');
       if (splitIndex >= 0 && original[splitIndex + 1]) {
-        segments.push(...shellSegments(original[splitIndex + 1], depth + 1));
+        segments.push(...shellSegments(original[splitIndex + 1], depth + 1, childScope(scope, true)));
         continue;
       }
     }
     let tokens = unwrapCommand(original);
     if (!tokens.length) continue;
-    while (tokens.length && /^(?:if|then|elif|else|fi|while|until|do|done|for|case|esac|select|time|!|\{|\})$/.test(tokens[0])) tokens = tokens.slice(1);
+    while (tokens.length && SHELL_KEYWORD.test(tokens[0])) tokens = tokens.slice(1);
     if (!tokens.length) continue;
-    segments.push(tokens);
+    // Another program runs the command, so a cd in it moves nothing here.
+    const wrappers = original.slice(0, original.indexOf(tokens[0]));
+    if (wrappers.some((word) => /^(?:sudo|env|nohup|exec)$/.test(path.basename(word)))) scope = childScope(scope, true);
+    const segment = Object.assign(tokens, { scope });
+    segments.push(segment);
     const executable = path.basename(tokens[0]).toLowerCase();
     if (['sh', 'bash', 'dash', 'zsh', 'ksh'].includes(executable)) {
       const commandIndex = tokens.findIndex((item, index) => index > 0 && (/^-[^-]*c/.test(item) || item === '--command'));
       if (commandIndex >= 0 && tokens[commandIndex + 1]) {
-        segments.push(...shellSegments(tokens[commandIndex + 1], depth + 1));
+        segment.scripts = [tokens[commandIndex + 1]];
+        segments.push(...shellSegments(tokens[commandIndex + 1], depth + 1, childScope(scope, true)));
       }
     }
     if (executable === 'xargs') {
@@ -390,22 +500,20 @@ function shellSegments(command, depth = 0) {
         const option = tokens[commandIndex++];
         if (['-a', '--arg-file', '-d', '--delimiter', '-E', '-I', '--replace', '-L', '--max-lines', '-n', '--max-args', '-P', '--max-procs', '-s', '--max-chars'].includes(option)) commandIndex += 1;
       }
-      if (tokens[commandIndex]) segments.push(tokens.slice(commandIndex));
+      if (tokens[commandIndex]) segments.push(Object.assign(tokens.slice(commandIndex), { scope: childScope(scope, true) }));
     }
     if (executable === 'find') {
       for (let i = 1; i < tokens.length; i++) {
         if ((tokens[i] === '-exec' || tokens[i] === '-execdir') && tokens[i + 1]) {
           const end = tokens.findIndex((item, index) => index > i && (item === ';' || item === '+'));
-          segments.push(tokens.slice(i + 1, end === -1 ? undefined : end));
+          segments.push(Object.assign(tokens.slice(i + 1, end === -1 ? undefined : end), { scope: childScope(scope, true) }));
         }
       }
     }
     if (executable === 'eval' && tokens[1]) {
-      segments.push(...shellSegments(tokens.slice(1).join(' '), depth + 1));
+      segment.scripts = tokens.slice(1);
+      segments.push(...shellSegments(tokens.slice(1).join(' '), depth + 1, scope));
     }
-  }
-  for (const substitution of parsed.substitutions) {
-    segments.push(...shellSegments(substitution, depth + 1));
   }
   return segments;
 }

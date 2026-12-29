@@ -41,6 +41,8 @@ jobs:
         run: |
           npm install -g @earendil-works/pi-coding-agent@1.2.0
           bash tests/test-pi.sh
+      - name: Verify seeded properties and fuzzing
+        run: bash tests/test-properties.sh
       - name: Verify orchestration and clean installs
         run: bash tests/test-orchestrator.sh
       - name: Verify regression scoring

@@ -44,7 +44,7 @@ export function checkBashCommand(
   try {
     const projectRoot = findProjectRoot(cwd);
     const ig = loadCkIgnore(projectRoot);
-    for (const token of extractPathTokens(command)) {
+    for (const token of extractPathTokens(command, cwd)) {
       const matched = checkIgnore(token, ig, projectRoot, cwd);
       if (matched) {
         log(HOOK_NAME, { action: "block", tool: "bash" });

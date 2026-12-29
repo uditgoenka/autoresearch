@@ -36,12 +36,12 @@ function hasShippingVerb(prompt) {
 }
 
 function pendingLoc() {
-  const diff = execSync('git diff HEAD --numstat', { encoding: 'utf8', timeout: 5000 });
+  const diff = execSync('git diff HEAD --numstat', { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
   let loc = diff.trim().split('\n').filter(Boolean).reduce((total, line) => {
     const [added, removed] = line.split('\t');
     return total + (/^\d+$/.test(added) ? Number(added) : 0) + (/^\d+$/.test(removed) ? Number(removed) : 0);
   }, 0);
-  const untracked = execSync('git ls-files --others --exclude-standard -z', { encoding: 'utf8', timeout: 5000 });
+  const untracked = execSync('git ls-files --others --exclude-standard -z', { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
   for (const file of untracked.split('\0').filter(Boolean)) {
     const content = fs.readFileSync(file);
     // Skip binaries, matching git's own numstat rule (a NUL byte means binary).

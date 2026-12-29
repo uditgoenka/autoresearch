@@ -25,8 +25,7 @@ const BASELINE_PATTERNS = [
   'env/',
   '.terraform/',
   '.aws/',
-  '.ssh/',
-  '*.log'
+  '.ssh/'
 ];
 
 function findProjectRoot(startDir) {
@@ -65,10 +64,34 @@ function isRemoteOperand(token) {
   return /^[^/\s:]+(?:@[^/\s:]+)?:/.test(token);
 }
 
-function extractPathTokens(command) {
+// After `cd DIR`, later paths in the same scope (see shellSegments) are checked inside DIR
+// and, in case the cd failed, in the folder the command started in. Tokens come back resolved.
+function extractPathTokens(command, cwd = process.cwd()) {
   const tokens = [];
+  const folders = new Map();
+  const folderOf = (scope) => {
+    let owner = scope;
+    while (owner.parent && !owner.detached) owner = owner.parent;
+    let folder = folders.get(owner);
+    if (!folder) {
+      const outer = owner.parent ? folderOf(owner.parent) : { followed: cwd, pushed: [] };
+      folder = { followed: outer.followed, pushed: [...outer.pushed] };
+      folders.set(owner, folder);
+    }
+    return folder;
+  };
   for (const segmentTokens of shellSegments(command)) {
+    const folder = folderOf(segmentTokens.scope);
+    const bases = folder.followed === cwd ? [cwd] : [cwd, folder.followed];
+    const push = (token) => { for (const base of bases) tokens.push({ token, base }); };
     const executable = path.basename(segmentTokens[0] || '');
+    if (executable === 'popd') folder.followed = folder.pushed.pop() || folder.followed;
+    if (executable === 'cd' || executable === 'pushd') {
+      if (executable === 'pushd') folder.pushed.push(folder.followed);
+      const target = segmentTokens.slice(1).find((t) => !t.startsWith('-'));
+      // Targets the hook cannot know (no argument, $VAR, ~) keep the start folder only.
+      folder.followed = target && !/^[$~]/.test(target) ? path.resolve(folder.followed, target) : cwd;
+    }
     const remoteShell = executable === 'ssh' || executable === 'tsh';
     if (remoteShell) {
       const localPathOptions = new Set(['-i', '-F', '-E', '-S']);
@@ -76,15 +99,15 @@ function extractPathTokens(command) {
       for (let i = 1; i < segmentTokens.length; i++) {
         const token = segmentTokens[i];
         if (localPathOptions.has(token) && segmentTokens[i + 1]) {
-          tokens.push(segmentTokens[++i]);
+          push(segmentTokens[++i]);
         } else if (/^-[iFES].+/.test(token)) {
-          tokens.push(token.slice(2));
+          push(token.slice(2));
         } else if (token === '-o' && segmentTokens[i + 1]) {
           const value = segmentTokens[++i];
           const match = value.match(/^(?:IdentityFile|UserKnownHostsFile|GlobalKnownHostsFile|CertificateFile)(?:=|\s+)(.+)$/i);
-          if (match) tokens.push(match[1]);
+          if (match) push(match[1]);
         } else if (/^-o(?:IdentityFile|UserKnownHostsFile|GlobalKnownHostsFile|CertificateFile)=/i.test(token)) {
-          tokens.push(token.slice(token.indexOf('=') + 1));
+          push(token.slice(token.indexOf('=') + 1));
         } else if (optionsWithValue.has(token)) {
           i += 1;
         } else if (!token.startsWith('-')) {
@@ -98,14 +121,15 @@ function extractPathTokens(command) {
       ? segmentTokens.slice(2)
       : segmentTokens;
     for (const token of candidates) {
-      if (!isRemoteOperand(token)) tokens.push(token);
+      if (segmentTokens.scripts?.includes(token)) continue;
+      if (!isRemoteOperand(token)) push(token);
     }
   }
-  return tokens.filter(t => {
+  return tokens.filter(({ token: t }) => {
     if (!t || t.startsWith('-')) return false;
     // A token looks like a path if it contains '/' or starts with '.' or contains a file extension
     return t.includes('/') || t.startsWith('.') || /\.[a-z]{1,6}$/.test(t);
-  });
+  }).map(({ token, base }) => path.resolve(base, token));
 }
 
 function checkPath(filePath, ig, projectRoot) {
@@ -115,7 +139,7 @@ function checkPath(filePath, ig, projectRoot) {
   return null;
 }
 
-try {
+function main() {
   if (!isEnabled(HOOK_NAME)) {
     process.exit(0);
   }
@@ -136,7 +160,7 @@ try {
   // Bash: smart token extraction with build-tool allowlist
   if (tool_name === 'Bash') {
     const command = tool_input.command || '';
-    const pathTokens = extractPathTokens(command);
+    const pathTokens = extractPathTokens(command, process.cwd());
     for (const token of pathTokens) {
       const matched = checkPath(token, ig, projectRoot);
       if (matched) {
@@ -165,6 +189,14 @@ try {
   }
 
   process.exit(0);
-} catch {
-  failOpen(HOOK_NAME, 'internal-error');
 }
+
+if (require.main === module) {
+  try {
+    main();
+  } catch {
+    failOpen(HOOK_NAME, 'internal-error');
+  }
+}
+
+module.exports = { extractPathTokens, checkPath, loadCkIgnore, findProjectRoot };

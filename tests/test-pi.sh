@@ -418,6 +418,47 @@ const r = checkBashCommand("cat node_modules/foo.js", "/tmp");
 process.stdout.write(!r.block ? "PASS" : "FAIL: still blocked");
 '
 
+
+PI_SCOUT_PROJ=$(mktemp -d)
+PI_SCOUT_OTHER=$(mktemp -d)
+mkdir -p "$PI_SCOUT_PROJ/src" "$PI_SCOUT_PROJ/secret-dir" "$PI_SCOUT_PROJ/node_modules"
+git -C "$PI_SCOUT_PROJ" init -q
+printf 'secret-dir/\n/vault/\n' > "$PI_SCOUT_PROJ/.ckignore"
+export PI_SCOUT_PROJ PI_SCOUT_OTHER
+
+case_ok "scout: follows cd and allows log files, matching the Claude hook" '
+import { checkBashCommand, checkStructuredPath } from "./src/hooks/scout-block.ts";
+const proj = process.env.PI_SCOUT_PROJ!;
+const other = process.env.PI_SCOUT_OTHER!;
+const cases: Array<[boolean, string]> = [
+  [false, "npm test > test.log"],
+  [false, "cat run.log"],
+  [false, "tail -3 logs/app.log"],
+  [false, `cd ${other} && tail -3 ../run.log`],
+  [false, "cd node_modules && cat ../src/a.js"],
+  [true, "cd node_modules && cat x.js"],
+  [true, "cd src && cat ../node_modules/a.js"],
+  [true, "cd dist && cat main.js"],
+  [true, "cd src; cd ../secret-dir && cat a.txt"],
+  [true, `cd ${other} && cat ${proj}/node_modules/a.js`],
+  [true, "cd \"$HOME\" && cat node_modules/a.js"],
+  [true, "cat secret-dir/a.txt"],
+  [true, "cd node_modules && cd lodash && cat index.js"],
+  [false, "cd node_modules && cd - && cat index.js"],
+  [true, "pushd node_modules && cat index.js"],
+  [true, "cd -P node_modules && cat index.js"],
+  [false, "pushd node_modules && popd && cat index.js"],
+  [true, "pushd node_modules && pushd lodash && popd && cat index.js"],
+  [true, "cat node_modules/debug.log"],
+  [true, `cd ${other} || cat node_modules/a.js`],
+  [true, "cd src || cat vault/key.txt"],
+];
+const wrong = cases.filter(([blocked, cmd]) => Boolean(checkBashCommand(cmd, proj).block) !== blocked);
+if (checkStructuredPath("debug.log", proj).block) wrong.push([false, "Read debug.log"]);
+process.stdout.write(wrong.length ? "FAIL: " + JSON.stringify(wrong) : "PASS");
+'
+rm -rf "$PI_SCOUT_PROJ" "$PI_SCOUT_OTHER"
+
 # ============================================================================
 printf '\n--- Testing privacy-block (sensitive files) ---\n'
 # ============================================================================
