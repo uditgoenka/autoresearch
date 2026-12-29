@@ -90,7 +90,7 @@ for skill in \
 done
 
 printf '\n--- every test suite runs before a release ---\n'
-for suite in "$REPO_ROOT"/tests/test-*.sh; do
+for suite in "$REPO_ROOT"/tests/test-*.sh "$REPO_ROOT"/tests/test-*.py; do
   name=$(basename "$suite")
   for list in scripts/release.sh .github/workflows/release-readiness.yml scripts/release.md; do
     grep -qF "$name" "$REPO_ROOT/$list" && pass "$list runs $name" || fail "$list runs $name"
@@ -142,7 +142,13 @@ if [[ "$script" == */test-*.sh || "$script" == tests/test-*.sh ]]; then
 fi
 exec /bin/bash "$@"
 EOF
-  chmod +x "$bin/git" "$bin/gh" "$bin/bash"
+  cat > "$bin/python3" <<'EOF'
+#!/bin/bash
+printf 'python3 %s\n' "$*" >> "$FAKE_CALL_LOG"
+[[ "${FAKE_FAIL_SUITE:-}" == "$(basename "$1")" ]] && exit 1
+exit 0
+EOF
+  chmod +x "$bin/git" "$bin/gh" "$bin/bash" "$bin/python3"
 }
 
 run_release_case() {

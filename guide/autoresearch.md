@@ -61,7 +61,7 @@ Before the loop, the results folder and TSV header are created, then the baselin
 4. Commit (so rollback is always clean)
 5. Run `Verify`, extract the metric
 6. Run `Guard` (if set)
-7. Metric better than the best result so far by more than the baseline noise + guard passed → **keep** | Anything else → undone with `git revert`
+7. Metric better than the best result so far by more than the baseline noise + guard passed → **keep** | Anything else → undone with a new commit that reverses it
 8. Log result to TSV, move to next iteration
 
 A script, `scorekeeper.cjs`, does steps 5 to 8, so the agent does not keep its own score. When Verify is noisy, a win is
@@ -100,7 +100,7 @@ Final-Check: node bench.js --set unseen
 
 ### What the script protects, and what it does not
 
-- Undo adds `git revert` commits. It does not reset or clean your working tree, so your uncommitted work and other files stay.
+- Undo adds one commit that reverses the attempt. It does not reset or clean your working tree, so your staged, unsaved and other files stay. If a merge, cherry-pick or revert of yours is open, or you edited the same file, it changes nothing and tells you what to do.
 - The files that make the score are locked by their content. An attempt that changes them is undone.
 - It stops mistakes, not a determined cheat: the agent can reach the same files as the script.
 - The safety screen also refuses some harmless commands, because it cannot see what they will run. Examples are

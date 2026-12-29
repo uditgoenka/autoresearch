@@ -45,6 +45,9 @@ jobs:
         run: bash tests/test-prompts.sh
       - name: Verify the loop scorekeeper
         run: bash tests/test-scorekeeper.sh
+      - name: Verify the benchmark graders
+        if: runner.os != 'Windows'
+        run: python3 tests/test-benchmark.py
       - name: Verify seeded properties and fuzzing
         run: bash tests/test-properties.sh
       - name: Verify orchestration and clean installs

@@ -412,22 +412,40 @@ function judge(run, attempt) {
   return { status: kept ? 'keep' : 'discard', kept, metric, delta: signed(difference(metric, run.best)), guard };
 }
 
-// Undo adds revert commits, so nothing leaves the history. It never resets or cleans the working tree.
+// The git command that the user started and has not finished. git keeps a note in .git for each.
+function openGitCommand() {
+  const note = (name) => path.resolve(root, git('rev-parse', '--git-path', name));
+  if (fs.existsSync(note('MERGE_HEAD'))) return 'merge';
+  if (fs.existsSync(note('CHERRY_PICK_HEAD'))) return 'cherry-pick';
+  if (fs.existsSync(note('REVERT_HEAD'))) return 'revert';
+  // Between two commits of a list, only the list is there.
+  const todo = note('sequencer/todo');
+  return fs.existsSync(todo) && (/^revert\b/m.test(fs.readFileSync(todo, 'utf8')) ? 'revert' : 'cherry-pick');
+}
+
+// Undo adds one commit with the files of the base, so nothing leaves the history.
+// git moves to it completely or not at all, and keeps staged and unsaved work. No half-made undo is left to clean up.
 function undo(base, tried) {
   if (isAncestor(tried, 'HEAD') && sameTree('HEAD', base)) return head();
-  const ours = git('rev-list', `${base}..${tried}`).split('\n');
-  // An undo that was stopped half way leaves its own notes in .git. Only clear them when they are ours.
-  const stopped = gitRun(['rev-parse', '-q', '--verify', 'REVERT_HEAD']).stdout.trim();
-  const todo = path.resolve(root, git('rev-parse', '--git-path', 'sequencer/todo'));
-  const planned = fs.existsSync(todo) ? /^revert ([0-9a-f]+)/m.exec(fs.readFileSync(todo, 'utf8'))?.[1] : null;
-  if (ours.some((sha) => sha === stopped || (planned && sha.startsWith(planned)))) git('revert', '--abort');
-  if (head() !== tried) throw new Refusal(`New commits are on top of the attempt ${short(tried)}, so it was not undone. Revert it yourself, then run resume.`);
-  // git stops at an empty commit, because there is nothing in it to undo.
-  const run = gitRun(['revert', '--no-edit', ...ours.filter((sha) => !sameTree(sha, `${sha}^`))]);
-  if (run.status !== 0) {
-    gitRun(['revert', '--abort']);
-    throw new Refusal(`The attempt ${short(tried)} could not be undone: ${oneLine(run.stderr + run.stdout)}\nFix the cause, then run resume.`);
+  const open = openGitCommand();
+  if (open) {
+    throw new Refusal(`A git ${open} is open in this repo. The attempt ${short(tried)} was not undone and nothing was changed.\n`
+      + `Finish it with git ${open} --continue, or drop it and its changes with git ${open} --abort. Then run resume.`);
   }
+  const ours = git('rev-list', `${base}..${tried}`).split('\n');
+  const reverts = (sha) => `This reverts commit ${sha}`;
+  if (head() !== tried) {
+    const later = isAncestor(tried, 'HEAD') ? git('log', '--format=%B', `${tried}..HEAD`) : '';
+    // git revert refuses an empty commit, because there is nothing in it to undo.
+    const left = ours.filter((sha) => !later.includes(reverts(sha)) && !sameTree(sha, `${sha}^`));
+    // The user undid the attempt. Their other commits come after it, so resume measures them as a new base.
+    if (!left.length) return tried;
+    throw new Refusal(`New commits are on top of the attempt ${short(tried)}, so it was not undone. Run git revert ${left.map(short).join(' ')}, then run resume.`);
+  }
+  const message = `Revert "${git('log', '-1', '--format=%s', tried)}"\n\n${ours.map((sha) => `${reverts(sha)}.`).join('\n')}`;
+  const undone = git('commit-tree', `${base}^{tree}`, '-p', tried, '-m', message);
+  const run = gitRun(['merge', '--ff-only', '--no-autostash', undone]);
+  if (run.status !== 0) throw new Refusal(`The attempt ${short(tried)} could not be undone: ${oneLine(run.stderr + run.stdout)}\nFix the cause, then run resume.`);
   return head();
 }
 

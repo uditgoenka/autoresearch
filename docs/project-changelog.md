@@ -9,7 +9,7 @@ All notable changes to the autoresearch project are documented here.
 The tests prove how the script behaves. Its effect on real model runs is not measured, so this release makes no claim of better results than v2.3.02.
 
 ### Added
-- `scripts/scorekeeper.cjs`, the scorekeeper. It runs Verify and Guard, compares with the best result so far, repeats a noisy win two more times, keeps the commit or undoes it with `git revert`, and writes one record for each attempt. It does not reset or clean the working tree, so uncommitted work of the user stays.
+- `scripts/scorekeeper.cjs`, the scorekeeper. It runs Verify and Guard, compares with the best result so far, repeats a noisy win two more times, keeps the commit or undoes it with a new commit that reverses it, and writes one record for each attempt. It does not reset or clean the working tree, so uncommitted work of the user stays.
 - The files that make the score are locked by their content, and an attempt that changes them is undone. `Scorer:` adds files that Verify and Guard do not name. This stops mistakes, not a determined cheat.
 - `/autoresearch --resume [folder]` continues a stopped run. It finishes an attempt that was cut off and screens the saved commands again. It refuses a saved record that names a folder or scorer file outside the repo, or a commit that is not a full hash. A results table from an older version works when Verify and Guard are given again.
 - `Time-Limit:` stops the loop after a set amount of active time.

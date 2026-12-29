@@ -107,6 +107,7 @@ NODE
 for suite in test-hooks.sh test-pi.sh test-orchestrator.sh test-regression.sh test-maintenance.sh test-install.sh test-properties.sh test-prompts.sh test-scorekeeper.sh; do
   bash "tests/$suite"
 done
+python3 tests/test-benchmark.py
 
 git add -A
 git commit -m "chore(release): prepare $TAG for explicit publication" \

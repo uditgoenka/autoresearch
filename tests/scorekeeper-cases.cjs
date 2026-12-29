@@ -265,6 +265,99 @@ test('an attempt with an empty commit is undone', (lab) => {
   assert.deepStrictEqual(statuses(lab), ['baseline', 'discard']);
 });
 
+// Stops the run after a losing attempt is scored and before it is undone. The user has their own branch to work with.
+function stopBeforeUndo(lab, commits) {
+  lab.write('other.txt', 'A\n');
+  lab.git('commit', '-qam', 'user A');
+  lab.git('checkout', '-qb', 'side', 'HEAD^');
+  lab.write('other.txt', 'side\n');
+  lab.git('commit', '-qam', 'user side');
+  lab.git('checkout', '-q', 'main');
+  lab.write('other.txt', 'B\n');
+  lab.git('commit', '-qam', 'user B');
+  lab.start();
+  if (commits === 2) {
+    lab.write('extra.txt', 'extra\n');
+    lab.git('add', 'extra.txt');
+    lab.git('commit', '-qm', 'experiment: first half');
+  }
+  lab.attempt('5');
+  lab.git('reset', '-q', '--hard', lab.record().find((e) => e.type === 'attempt').commit);
+  lab.cutRecordAfter('result');
+}
+
+for (const commits of [1, 2]) {
+  for (const [name, ref, ...command] of [
+    ['revert', 'REVERT_HEAD', 'revert', '--no-edit', 'main~COUNT'],
+    ['cherry-pick', 'CHERRY_PICK_HEAD', 'cherry-pick', 'side'],
+    ['merge', 'MERGE_HEAD', 'merge', 'side'],
+  ]) {
+    for (const staged of [false, true]) {
+      test(`undo of ${commits} commit(s) leaves an open ${name} of the user alone, ${staged ? 'staged' : 'not staged'}`, (lab) => {
+        stopBeforeUndo(lab, commits);
+        const args = command.map((a) => a.replace('COUNT', String(commits + 1)));
+        assert.throws(() => lab.git(...args), 'the setup must stop at a conflict');
+        lab.write('other.txt', 'my resolution\n');
+        if (staged) lab.git('add', 'other.txt');
+        const state = () => [lab.head(), lab.git('rev-parse', ref), lab.git('status', '--short'), lab.git('ls-files', '-s'), lab.read('other.txt'), lab.read('value.txt')];
+        const before = state();
+        const run = lab.keeper('resume', RUN);
+        assert.strictEqual(run.code, 2);
+        assert.deepStrictEqual(state(), before);
+        assert.ok(run.out.includes(`git ${name} --continue`) && run.out.includes('resume'), run.out);
+        lab.git(name, '--abort');
+        assert.strictEqual(lab.keeper('resume', RUN).code, 0);
+        assert.strictEqual(lab.read('value.txt'), '10\n');
+      });
+    }
+  }
+
+  test(`undo of ${commits} commit(s) keeps staged work of the user`, (lab) => {
+    stopBeforeUndo(lab, commits);
+    lab.write('other.txt', 'my staged work\n');
+    lab.git('add', 'other.txt');
+    assert.strictEqual(lab.keeper('resume', RUN).code, 0);
+    assert.strictEqual(lab.read('other.txt'), 'my staged work\n');
+    assert.strictEqual(lab.git('diff', '--cached', '--name-only'), 'other.txt');
+    assert.strictEqual(lab.read('value.txt'), '10\n');
+  });
+
+  test(`undo of ${commits} commit(s) stops when the user edited the same file`, (lab) => {
+    stopBeforeUndo(lab, commits);
+    const tried = lab.head();
+    lab.write('value.txt', 'my work\n');
+    lab.git('add', 'value.txt');
+    assert.strictEqual(lab.keeper('resume', RUN).code, 2);
+    assert.deepStrictEqual([lab.head(), lab.read('value.txt'), lab.git('status', '--short', '-uno')], [tried, 'my work\n', 'M  value.txt']);
+  });
+
+  test(`resume finishes an undo of ${commits} commit(s) that stopped after the files changed`, (lab) => {
+    stopBeforeUndo(lab, commits);
+    lab.git('read-tree', '-m', '-u', 'HEAD', lab.record()[0].head);
+    assert.strictEqual(lab.keeper('resume', RUN).code, 0);
+    assert.strictEqual(lab.git('status', '--short', '-uno'), '');
+    assert.strictEqual(lab.git('diff', lab.record()[0].head, 'HEAD'), '');
+  });
+}
+
+test('an attempt below a new commit is left alone, and resume goes on after the user reverts it', (lab) => {
+  stopBeforeUndo(lab, 2);
+  const tried = lab.head();
+  lab.write('other.txt', 'later work\n');
+  lab.git('commit', '-qam', 'user later');
+  const mine = lab.head();
+  assert.strictEqual(lab.keeper('resume', RUN).code, 2);
+  assert.strictEqual(lab.head(), mine);
+  lab.git('revert', '--no-edit', tried);
+  assert.strictEqual(lab.keeper('resume', RUN).code, 2, 'the other commit of the attempt is still there');
+  lab.git('revert', '--no-edit', `${tried}^`);
+  const run = lab.keeper('resume', RUN);
+  assert.strictEqual(run.code, 0, run.out);
+  assert.strictEqual(lab.read('other.txt'), 'later work\n');
+  lab.attempt('12');
+  assert.deepStrictEqual(statuses(lab).filter((s) => s !== 'baseline'), ['discard', 'keep']);
+});
+
 // --- limits ---
 
 test('the iteration limit stops the next attempt', (lab) => {
