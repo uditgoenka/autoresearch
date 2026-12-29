@@ -102,7 +102,8 @@ else
 fi
 # Blocked commands write to the hook log under the home folder, so use a throwaway one.
 PI_HOME=$(mktemp -d)
-out=$(cd "$PI_EXT" && HOME="$PI_HOME" USERPROFILE="$PI_HOME" NODE_NO_WARNINGS=1 $TSX -e '
+# Pass the program on stdin: on Windows npx goes through cmd.exe, which cuts an argument at its first line break.
+out=$(printf '%s' '
 import { extractPathTokens } from "./src/lib/paths.ts";
 import { checkBashCommand } from "./src/hooks/scout-block.ts";
 import { createRequire } from "node:module";
@@ -115,7 +116,7 @@ for (const r of require(process.env.PROPS!).run({ adapter, root: process.env.SCO
   process.stdout.write([r.failure ? "FAIL" : "PASS", "pi: " + r.name, r.count, r.failure || ""].join("\t") + "\n");
 }
 process.stdout.write("DONE\n");
-' 2>&1)
+' | (cd "$PI_EXT" && HOME="$PI_HOME" USERPROFILE="$PI_HOME" NODE_NO_WARNINGS=1 $TSX - 2>&1))
 expect_output "pi scout properties" "$out"
 
 # ============================================================================
