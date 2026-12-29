@@ -51,6 +51,8 @@ const SCOPE_CASES = [
   [false, 'ls | cd node_modules; cat index.js'],
   [false, 'ls |& cd node_modules; cat index.js'],
   [false, 'ls | while read f; do cd node_modules; done; cat index.js'],
+  // A `}` inside an array does not end the braces around it.
+  [false, '{ x=(a\n}\n); cd node_modules; } | wc -l; cat index.js'],
   [false, 'if true; then cd node_modules; fi | wc -l; cat index.js'],
   [false, 'until cd node_modules; do ls; done | wc -l; cat index.js'],
   [false, 'for d in 1; do cd node_modules; done | wc -l; cat index.js'],
