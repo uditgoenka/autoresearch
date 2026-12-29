@@ -1,6 +1,6 @@
 # Autoresearch for pi
 
-Autonomous goal-directed iteration for [pi](https://github.com/earendil-works/pi-coding-agent) — a port of the Claude Code autoresearch plugin to pi's extension system.
+Autonomous goal-directed iteration for [pi](https://github.com/earendil-works/pi) — a port of the Claude Code autoresearch plugin to pi's extension system.
 
 One metric, constrained scope, fast verification, automatic rollback, git as memory. Works on **any** domain — code, content, marketing, sales, DevOps — anything with a measurable metric.
 
