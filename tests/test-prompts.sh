@@ -33,7 +33,7 @@ step() {
 # First line number of a fixed string, or 0.
 line_of() { grep -nF -- "$2" "$1" | head -1 | cut -d: -f1 | grep . || echo 0; }
 
-has() { printf '%s' "$1" | grep -qiE -- "$2"; }
+has() { grep -qiE -- "$2" <<<"$1"; }
 nonempty() { [[ -n "$1" ]]; }
 before() { [[ "$1" -gt 0 && "$2" -gt 0 && "$1" -lt "$2" ]]; }
 

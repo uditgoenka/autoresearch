@@ -9,7 +9,9 @@
 #   verdict    <state.json>    → CONVERGED|FORK|PLATEAU|CEILING|BLOCKED + ship-gate
 #
 # All subcommands are pure and CI-usable via exit codes.
-set -uo pipefail
+# No pipefail: grep -q stops at its first match and kills a writer that is not finished.
+# pipefail would then report the match as a miss, and screen-cmd would allow a refused command.
+set -u
 
 # Fork-and-flush rounds a plateaued loop runs before verdict gives up. The
 # fork-and-flush paper (arXiv:2610.07447) schedules two rounds per run, at 33%
