@@ -2,6 +2,30 @@
 
 All notable changes to the autoresearch project are documented here.
 
+## v2.3.02 — Reliable Hooks and Honest Wins (2026-12-29)
+
+**Theme:** Make the hooks safer, stop the main loop from keeping wins that are only noise, and make several command flags do what they say.
+
+### Added
+- The main loop runs Verify 3 times at the baseline to measure noise, and keeps a change only when its gain is larger (#143). Fork rounds follow the same rule.
+- Seeded property and fuzz checks (`tests/test-properties.sh`, #142) and prompt checks (`tests/test-prompts.sh`, #143) run in CI and in `release.sh`. The Pi property checks also run on Windows (#144).
+
+### Changed
+- `scout-block` follows `cd`, `pushd` and `popd`, so a path is checked in the folder the shell is really in (#142). A `cd` inside `( )`, `sh -c`, a pipeline or a background job stays there. It can now block a read it missed before, such as `cd dist && cat app.js`.
+- `scout-block` no longer blocks `*.log` files by default (#142). Add `*.log` to `.ckignore` to block them again.
+- The loop and its fork branches must not edit the Verify or Guard commands or the files they use (#143). Guard gets the same safety screen as Verify.
+- `/autoresearch:learn` check mode is read-only (#145).
+
+### Fixed
+- Hook session state is written in one step, so a second hook cannot read a half-written file (#139, @piotrks). On Windows the save retries for up to 1 second while another process holds the file (#148). Temporary files older than a day are removed (#142).
+- Hooks no longer print git errors outside a git repository (#142). The pi extension got the same fix in #140 (@frapposelli).
+- The results folder and header are created before the baseline is recorded (#143).
+- `/autoresearch:ship --rollback` runs before anything else and writes `handoff.json`. With `--dry-run` it changes nothing, even with `--auto` (#145).
+- `/autoresearch:fix --category` and `/autoresearch:debug --severity` filter the work (#145).
+- Security goals such as "OWASP audit" and "lock down the API" are routed to the harden pipeline (#145).
+- The command safety screen and the goal classifier no longer lose a match when the text is still being written (#147). With unlucky timing, the screen could allow a command that it must refuse.
+- The pi links in both README files open the right repository (#146, @ds1s1s1).
+
 ## v2.3.01 — Pending Verification (2026-11-28)
 
 **Theme:** Stop the orchestrator from reporting a finished run while verification is still pending, and remove internal CI files that were committed by mistake.

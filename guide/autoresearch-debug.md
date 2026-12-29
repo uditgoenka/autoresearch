@@ -45,7 +45,7 @@ LOOP (15 iterations by default):
 | `--fix` | After hunting, auto-hand off to `/autoresearch:fix` |
 | `--scope <glob>` | Limit investigation to specific files |
 | `--symptom "<text>"` | Pre-fill the symptom to skip the interactive prompt |
-| `--severity <level>` | Minimum severity to report: `critical`, `high`, `medium`, `low` |
+| `--severity <level>` | Report and count only findings at or above this level: `critical`, `high`, `medium`, `low` |
 | `--evals` | Analyze debug-results.tsv after the hunt |
 | `--chain <targets>` | Chain to next command(s) after completion |
 

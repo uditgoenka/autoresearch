@@ -1,7 +1,7 @@
 ---
 name: autoresearch
 description: "Autonomous iteration loop: modify, verify, keep/discard against any metric"
-version: 2.3.01
+version: 2.3.02
 ---
 
 # Autoresearch — Autonomous Goal-directed Iteration

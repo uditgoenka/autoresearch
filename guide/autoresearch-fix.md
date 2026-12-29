@@ -42,7 +42,7 @@ Fixing build errors first is deliberate — many type and test errors are cascad
 | `Iterations: N` | Override default of 20 |
 | `--target <command>` | Explicit verify command (overrides auto-detect) |
 | `--guard <command>` | Safety command that must always pass |
-| `--category <type>` | Only fix: `test`, `type`, `lint`, `build` |
+| `--category <type>` | Fix and count only this kind of error: `test`, `type`, `lint`, `build` |
 | `--from-debug` | Read findings from latest debug session |
 | `--evals` | Analyze fix-results.tsv after completion |
 | `--chain <targets>` | Chain to next command(s) after completion |

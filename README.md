@@ -2,15 +2,15 @@
 
 # Autoresearch
 
-**Turn [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [OpenCode](https://opencode.ai), [OpenAI Codex](https://developers.openai.com/codex), [pi](https://github.com/earendil-works/pi-coding-agent), or Muse into a relentless improvement engine.**
+**Turn [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [OpenCode](https://opencode.ai), [OpenAI Codex](https://developers.openai.com/codex), [pi](https://github.com/earendil-works/pi), or Muse into a relentless improvement engine.**
 
 Based on [Karpathy's autoresearch](https://github.com/karpathy/autoresearch) — constraint + mechanical metric + autonomous iteration = compounding gains.
 
 [![Claude Code Skill](https://img.shields.io/badge/Claude_Code-Skill-blue?logo=anthropic&logoColor=white)](https://docs.anthropic.com/en/docs/claude-code)
 [![OpenCode](https://img.shields.io/badge/OpenCode-Skill-purple)](https://opencode.ai)
 [![Codex](https://img.shields.io/badge/Codex-Skill-green?logo=openai&logoColor=white)](https://developers.openai.com/codex)
-[![pi](https://img.shields.io/badge/pi-Extension-teal)](https://github.com/earendil-works/pi-coding-agent)
-[![Version](https://img.shields.io/badge/version-2.3.01-blue.svg)](https://github.com/uditgoenka/autoresearch/releases)
+[![pi](https://img.shields.io/badge/pi-Extension-teal)](https://github.com/earendil-works/pi)
+[![Version](https://img.shields.io/badge/version-2.3.02-blue.svg)](https://github.com/uditgoenka/autoresearch/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 [![Based on](https://img.shields.io/badge/Based_on-Karpathy's_Autoresearch-orange)](https://github.com/karpathy/autoresearch)
@@ -90,7 +90,7 @@ LOOP (N iterations or until done):
   3. Make ONE focused change
   4. Git commit (before verification)
   5. Run mechanical verification (tests, benchmarks, scores)
-  6. If improved → keep. If worse → git revert. If crashed → fix or skip.
+  6. If improved by more than the noise → keep. If not → git revert. If crashed → fix or skip.
   7. Log the result
   8. Repeat until N iterations complete or goal is met.
 ```
@@ -116,7 +116,7 @@ Before looping, Claude performs a one-time setup:
 | 3 | **One change per iteration** — atomic changes; if it breaks, you know why |
 | 4 | **Mechanical search signal, independent acceptance** — no subjective "looks good"; the optimized metric never certifies behavior preservation |
 | 5 | **Automatic rollback** — failed changes revert instantly |
-| 6 | **Simplicity wins** — equal results + less code = keep |
+| 6 | **Only real gains stay** — a gain must be larger than the measured noise. Equal results are reverted. |
 | 7 | **Git is memory** — experiments committed with `experiment:` prefix; agent reads `git log` + `git diff` before each iteration |
 | 8 | **When stuck, think harder** — re-read, combine near-misses, try radical changes |
 
@@ -130,7 +130,7 @@ Hooks are defense-in-depth guardrails, not a security sandbox. Claude Code ships
 
 | Hook | What it does | Event |
 |------|-------------|-------|
-| **scout-block** | Blocks node_modules/, .git/, __pycache__/, etc. from filling your context | PreToolUse |
+| **scout-block** | Blocks node_modules/, .git/, __pycache__/, etc. from filling your context. Follows `cd`, so `cd dist && cat app.js` is blocked too. Log files are allowed | PreToolUse |
 | **privacy-block** | Blocks .env, SSH keys, credentials from being read in sessions | PreToolUse |
 | **dangerous-cmd-block** | Blocks force-push, `rm -rf`, `git reset --hard` | PreToolUse |
 | **iteration-context** | Injects recent TSV iteration data after context compaction | UserPromptSubmit |
@@ -416,7 +416,7 @@ Every finding requires code evidence (file:line + reproduction steps). Every dis
 | `--fix` | After hunting, auto-switch to `/autoresearch:fix` |
 | `--scope <glob>` | Limit investigation scope |
 | `--symptom "<text>"` | Pre-fill symptom |
-| `--severity <level>` | Minimum severity to report |
+| `--severity <level>` | Report and count only findings at or above this level (critical, high, medium, low) |
 
 ---
 
@@ -435,7 +435,7 @@ Auto-detects what's broken (tests, types, lint, build) → Prioritizes (blockers
 |------|---------|
 | `--target <command>` | Explicit verify command |
 | `--guard <command>` | Safety command that must always pass |
-| `--category <type>` | Only fix specific type (test, type, lint, build) |
+| `--category <type>` | Fix and count only this kind of error (test, type, lint, build) |
 | `--from-debug` | Read findings from latest debug session |
 
 **Chain them:** `/autoresearch:debug` → `/autoresearch:fix --from-debug`
@@ -475,10 +475,10 @@ Auto-detects what you're shipping (code PR, deployment, blog post, email campaig
 
 | Flag | Purpose |
 |------|---------|
-| `--dry-run` | Validate everything but don't ship |
+| `--dry-run` | Validate everything but don't ship. With `--rollback`, show the undo plan and change nothing |
 | `--auto` | Auto-approve if checklist passes |
 | `--force` | Skip non-critical items (blockers still enforced) |
-| `--rollback` | Undo last ship action |
+| `--rollback` | Undo the last ship action. Runs instead of the ship phases, and asks for approval unless `--auto` is set |
 | `--monitor N` | Post-ship monitoring for N minutes |
 | `--checklist-only` | Just check readiness |
 
@@ -525,7 +525,7 @@ Simulates a team (Architect, Security Analyst, Performance Engineer, Reliability
 
 ## /autoresearch:learn — Autonomous Documentation Engine
 
-Scout codebase → generate docs → validate → fix → repeat. 4 modes: init (create from scratch), update (refresh existing), check (read-only health report), summarize (quick overview).
+Scout codebase → generate docs → validate → fix → repeat. 4 modes: init (create from scratch), update (refresh existing), check (read-only health report in the reply, writes no files), summarize (quick overview).
 
 ```
 /autoresearch:learn --mode init --depth deep
@@ -679,6 +679,8 @@ Guard: npm test
 - **Guard** = "Did anything else break?" (the safety net)
 
 If the metric improves but the guard fails, Claude reworks the optimization (up to 2 attempts). Guard/test files are never modified.
+
+**Honest wins:** the baseline runs Verify 3 times, and the largest difference is the noise. A change is kept only when its gain is larger than the noise. The loop never edits the Verify or Guard commands or the files they use, and both commands are screened for dangerous actions first.
 
 > **Credit:** Guard was contributed by [@pronskiy](https://github.com/pronskiy) (JetBrains) in [PR #7](https://github.com/uditgoenka/autoresearch/pull/7).
 

@@ -65,14 +65,15 @@ function saveSessionState(stdin, state) {
   const temp = `${target}.${process.pid}`;
   try {
     fs.writeFileSync(temp, JSON.stringify(state, null, 2));
-    // Windows refuses to replace a file another process has open; readers close it within
-    // milliseconds, so retry briefly (at most about 100 ms) before giving up.
-    for (let attempt = 1; ; attempt++) {
+    // Windows refuses to replace a file another process has open, so retry for up to 1 second.
+    // A hook saves at most 3 times and has 10 seconds, so the wait always fits.
+    const deadline = Date.now() + 1000;
+    for (;;) {
       try {
         fs.renameSync(temp, target);
         return;
       } catch (error) {
-        if (attempt >= 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+        if (Date.now() >= deadline || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
       }
     }

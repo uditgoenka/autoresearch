@@ -1,6 +1,6 @@
 # Autoresearch for pi
 
-Autonomous goal-directed iteration for [pi](https://github.com/earendil-works/pi-coding-agent) — a port of the Claude Code autoresearch plugin to pi's extension system.
+Autonomous goal-directed iteration for [pi](https://github.com/earendil-works/pi) — a port of the Claude Code autoresearch plugin to pi's extension system.
 
 One metric, constrained scope, fast verification, automatic rollback, git as memory. Works on **any** domain — code, content, marketing, sales, DevOps — anything with a measurable metric.
 
@@ -49,6 +49,8 @@ pi-extension/
 | `SubagentStart` | `before_agent_start` (child) + `pi.events` (parent) | subagent-context (port of Claude SubagentStart; integrates with pi-subagents) |
 
 Every hook **fails open** — a guardrail malfunction never blocks legitimate work.
+
+`scout-block` follows `cd`, `pushd` and `popd`, so a path is checked in the folder the shell is really in. For example, `cd dist && cat app.js` is blocked. A `cd` inside `( )`, `sh -c`, a pipeline or a background job counts only there. Log files (`*.log`) are not blocked by default. Add `*.log` to `.ckignore` to block them.
 
 > **Note on subagent context:** Claude's `SubagentStart` hook injected iteration state into subagents. pi has no native subagent-spawn event in the extension API, but the widely-used [pi-subagents](https://github.com/earendil-works/pi-subagents) extension emits delegation events on the shared `pi.events` bus, and pi subagents are full pi sessions that load this same extension and fire `before_agent_start`. The `subagent-context` hook uses both: on the **parent** side it listens for `prompt-template:subagent:request` to log launches; on the **child** side (`PI_SUBAGENT_CHILD=1`) it injects the project/branch/active-TSV/iteration block at `before_agent_start` — the direct port of the Claude `SubagentStart` injection. If pi-subagents isn't installed, both paths fail open (no-op).
 

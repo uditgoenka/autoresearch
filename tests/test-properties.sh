@@ -257,43 +257,46 @@ for (n = 0; n < Math.max(10, cases / 10) && !failure; n++) {
 }
 emit(!failure, "session state: a failed save throws and leaves no temp file", n, failure);
 
-// Windows refuses to replace a file another process has open. Fake that lock in-process,
-// so every platform runs the retry: k lock errors, then the rename works.
-const realRename = fs.renameSync;
+// Windows refuses to replace a file another process has open. Fake that lock and the clock
+// in-process, so every platform checks the full wait without spending the time.
+const realRename = fs.renameSync, realWait = Atomics.wait, realNow = Date.now;
 const leftFor = (stdin) => {
   const prefix = require("path").basename(utils.sessionStatePath(stdin)) + ".";
   return fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(prefix));
 };
+const lockCodes = ["EPERM", "EACCES", "EBUSY"];
 failure = null;
 for (n = 0; n < Math.max(10, cases / 10) && !failure; n++) {
   const stdin = { session_id: "locked-" + process.env.SEED + "-" + n };
   const other = n % 5 === 0;
-  const k = other ? 1 : Math.floor(rand() * 13);
-  const lockCodes = ["EPERM", "EACCES", "EBUSY"];
-  let calls = 0, threw = false;
+  const tooLong = !other && n % 5 === 1;
+  const holdMs = tooLong ? 1100 + Math.floor(rand() * 5000) : Math.floor(rand() * 950);
+  let clock = 0, calls = 0, threw = false;
+  Date.now = () => clock;
+  Atomics.wait = (array, index, wanted, ms) => { clock += ms; return "timed-out"; };
   fs.renameSync = (from, to) => {
     calls++;
-    if (calls <= k) throw Object.assign(new Error("rename failed"), { code: other ? "ENOSPC" : lockCodes[calls % 3] });
+    if (other) throw Object.assign(new Error("rename failed"), { code: "ENOSPC" });
+    if (clock < holdMs) throw Object.assign(new Error("rename failed"), { code: lockCodes[calls % 3] });
     return realRename(from, to);
   };
   try { utils.saveSessionState(stdin, { iterationCount: n }); } catch { threw = true; }
-  fs.renameSync = realRename;
-  const wantThrow = other || k >= 10;
-  const wantCalls = other ? 1 : Math.min(k + 1, 10);
+  fs.renameSync = realRename; Atomics.wait = realWait; Date.now = realNow;
   const left = leftFor(stdin);
   const saved = !threw && utils.loadSessionState(stdin).iterationCount === n;
-  if (threw !== wantThrow || calls !== wantCalls || left.length || (!wantThrow && !saved)) {
-    failure = `k=${k} other=${other}: threw=${threw} calls=${calls} left=${left.join(" ")} saved=${saved}`;
+  const waitOk = other ? calls === 1 : clock <= 1100;
+  if (threw !== (other || tooLong) || !waitOk || left.length || (!threw && !saved)) {
+    failure = `held ${holdMs} ms, other=${other}: threw=${threw} calls=${calls} waited=${clock} left=${left.join(" ")} saved=${saved}`;
   }
   try { fs.unlinkSync(utils.sessionStatePath(stdin)); } catch {}
 }
-emit(!failure, "session state: a locked file is retried up to 10 times, other errors are not", n, failure);
+emit(!failure, "session state: a locked file is retried for 1 second, other errors are not", n, failure);
 
-// A reader holds the file for 20-60 ms; the save must wait it out, not give up at once.
+// Another process holds the file for 200-500 ms of real time; the save must wait it out.
 failure = null;
 for (n = 0; n < 5 && !failure; n++) {
   const stdin = { session_id: "held-" + process.env.SEED + "-" + n };
-  const holdMs = 20 + Math.floor(rand() * 41);
+  const holdMs = 200 + Math.floor(rand() * 301);
   const until = Date.now() + holdMs;
   fs.renameSync = (from, to) => {
     if (Date.now() < until) throw Object.assign(new Error("rename failed"), { code: "EPERM" });
@@ -306,38 +309,46 @@ for (n = 0; n < 5 && !failure; n++) {
 }
 emit(!failure, "session state: a save waits out a short lock", n, failure);
 
-// Parallel hooks: many writers and readers on one session file.
+// Parallel hooks: many writers and readers on one session file, in several rounds because
+// a clash depends on timing.
 const stdin = { session_id: "race-" + process.env.SEED };
-utils.saveSessionState(stdin, { iterationCount: 0 });
 const worker = `
   const u = require(process.argv[1]);
   const stdin = { session_id: process.argv[2] };
+  let longest = 0;
   for (let i = 0; i < 40; i++) {
-    try { u.incrementCounter(stdin, "iterationCount"); u.loadSessionState(stdin); }
+    const start = Date.now();
+    try { u.incrementCounter(stdin, "iterationCount"); longest = Math.max(longest, Date.now() - start); u.loadSessionState(stdin); }
     catch (e) { console.log("ERR " + e.message); process.exit(1); }
-  }`;
-const workers = 8;
-let done = 0, errors = [];
-for (let w = 0; w < workers; w++) {
+  }
+  console.log(longest);`;
+const workers = 8, rounds = 5, saves = workers * 40;
+const runWorker = () => new Promise((resolve) => {
   const child = spawn(process.execPath, ["-e", worker, process.env.HOOKS_DIR + "/lib/ar-hook-utils.cjs", stdin.session_id], { stdio: ["ignore", "pipe", "pipe"], timeout: 30000 });
-  let outText = "";
-  child.stdout.on("data", (d) => { outText += d; });
-  child.stderr.on("data", (d) => { outText += d; });
-  child.on("close", (code) => {
-    if (code !== 0) errors.push(outText.trim().split("\n")[0]);
-    if (++done < workers) return;
-    const prefix = require("path").basename(utils.sessionStatePath(stdin)) + ".";
-    const leftovers = fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(prefix));
-    let final = null;
-    try { final = utils.loadSessionState(stdin); } catch (e) { errors.push("final read: " + e.message); }
-    emit(errors.length === 0, "session state: parallel writers and readers never see a broken file", workers * 40, errors[0]);
-    emit(leftovers.length === 0, "session state: no temp files left after parallel saves", workers * 40, leftovers.join(" "));
-    emit(final && final.iterationCount >= 1 && final.iterationCount <= workers * 40, "session state: final counter is a real count", workers * 40, JSON.stringify(final && final.iterationCount));
-    process.stdout.write("DONE\n");
-  });
-}
+  let text = "";
+  child.stdout.on("data", (d) => { text += d; });
+  child.stderr.on("data", (d) => { text += d; });
+  child.on("close", (code) => resolve({ code, text: text.trim().split("\n")[0] }));
+});
+(async () => {
+  const errors = [], leftovers = [], counts = [], longest = [];
+  for (let round = 1; round <= rounds; round++) {
+    utils.saveSessionState(stdin, { iterationCount: 0 });
+    const results = await Promise.all(Array.from({ length: workers }, runWorker));
+    for (const r of results) if (r.code !== 0) errors.push(`round ${round}: ${r.text || "exit " + r.code}`);
+    longest.push(Math.max(...results.map((r) => Number(r.text) || 0)));
+    leftovers.push(...leftFor(stdin));
+    try { counts.push(utils.loadSessionState(stdin).iterationCount); }
+    catch (e) { errors.push(`round ${round}, final read: ${e.message}`); }
+  }
+  emit(errors.length === 0, `session state: parallel writers and readers never see a broken file, ${rounds} rounds`, saves * rounds, errors.join("; "));
+  emit(leftovers.length === 0, "session state: no temp files left after parallel saves", saves * rounds, leftovers.join(" "));
+  emit(counts.length === rounds && counts.every((c) => c >= 1 && c <= saves), "session state: final counter is a real count", saves * rounds, counts.join(" "));
+  process.stdout.write(`INFO\tlongest save per round: ${longest.join(", ")} ms\nDONE\n`);
+})();
 ' 2>&1)
 expect_output "session state properties" "$out"
+sed -n $'s/^INFO\t/  /p' <<<"$out"
 
 # ============================================================================
 printf '\n--- hooks with malformed stdin (fuzz) ---\n'

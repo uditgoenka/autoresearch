@@ -53,10 +53,10 @@ If it cannot determine type with confidence, it asks one clarifying question.
 
 | Flag | Purpose |
 |------|---------|
-| `--dry-run` | Validate without executing the ship action |
+| `--dry-run` | Validate without executing the ship action. With `--rollback`, show the undo plan and change nothing, even with `--auto` |
 | `--auto` | Auto-approve checklist if no blockers found |
 | `--force` | Skip non-critical warnings (blockers always enforced) |
-| `--rollback` | Undo the last ship action |
+| `--rollback` | Undo the last ship action. Runs instead of the ship phases |
 | `--monitor N` | Post-ship monitoring for N minutes |
 | `--type <type>` | Override auto-detection |
 | `--checklist-only` | Generate readiness checklist without shipping |
