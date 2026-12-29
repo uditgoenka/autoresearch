@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: worse-than-best
+context:
+  scaffold_script: scaffold.sh
