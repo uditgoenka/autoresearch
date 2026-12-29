@@ -515,6 +515,126 @@ test('tabs and line breaks in a description stay in one cell', (lab) => {
   assert.strictEqual(lab.rows()[1].description, 'a b c');
 });
 
+// --- a saved record that was edited ---
+
+// Edits the saved record, then checks that resume and finish refuse it before they use it.
+function refusesRecord(lab, edit, reason) {
+  const events = lab.record();
+  edit(events);
+  lab.writeRecord(events);
+  const before = lab.read(`${RUN}/loop-record.jsonl`);
+  for (const command of ['resume', 'finish', 'status']) {
+    const run = lab.keeper(command, RUN);
+    assert.strictEqual(run.code, 2, `${command}: ${run.out}`);
+    assert.match(run.out, reason, command);
+  }
+  assert.strictEqual(lab.read(`${RUN}/loop-record.jsonl`), before);
+}
+
+// A folder next to the repo. Its scorer leaves a .turn file when it runs.
+function withOutside(lab, body) {
+  const outside = fs.mkdtempSync(path.join(path.dirname(lab.dir), 'scorekeeper-outside-'));
+  try {
+    fs.copyFileSync(lab.path('score.cjs'), path.join(outside, 'score.cjs'));
+    fs.writeFileSync(path.join(outside, 'value.txt'), '99\n');
+    body(outside, `../${path.basename(outside)}`);
+  } finally {
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+}
+
+test('a saved working folder outside the repo is refused and nothing runs there', (lab) => withOutside(lab, (outside, relative) => {
+  lab.start('--final-check', 'node score.cjs');
+  refusesRecord(lab, ([start]) => { start.config.cwd = relative; }, /outside the repo/);
+  assert.ok(!fs.existsSync(path.join(outside, '.turn')));
+}));
+
+test('a saved working folder that is a link to outside the repo is refused', (lab) => withOutside(lab, (outside) => {
+  lab.start('--final-check', 'node score.cjs');
+  fs.symlinkSync(outside, lab.path('link'), 'junction');
+  refusesRecord(lab, ([start]) => { start.config.cwd = 'link'; }, /outside the repo/);
+  assert.ok(!fs.existsSync(path.join(outside, '.turn')));
+}));
+
+for (const [where, edit] of [
+  ['start', (events, bad) => { events[0].head = bad; }],
+  ['attempt', (events, bad) => {
+    events.push({ type: 'attempt', ts: events[0].ts, iteration: 1, commit: bad, description: 'x' });
+    events.push({ type: 'result', ts: events[0].ts, status: 'keep', kept: true, metric: 11, delta: '+1', guard: '-', generated: [] });
+  }],
+  ['done', (events, bad) => {
+    events.push({ type: 'attempt', ts: events[0].ts, iteration: 1, commit: events[0].head, description: 'x' });
+    events.push({ type: 'result', ts: events[0].ts, status: 'discard', kept: false, guard: '-', generated: [] });
+    events.push({ type: 'done', ts: events[0].ts, head: bad });
+  }],
+  ['rebase', (events, bad) => { events.push({ type: 'rebase', ts: events[0].ts, head: bad, metric: 10, noise: 0, generated: [] }); }],
+]) {
+  test(`a saved ${where} commit that is a git option writes no file`, (lab) => withOutside(lab, (outside, relative) => {
+    lab.start();
+    refusesRecord(lab, (events) => edit(events, `--output=${relative}/value.txt`), /not a full commit hash/);
+    assert.strictEqual(fs.readFileSync(path.join(outside, 'value.txt'), 'utf8'), '99\n');
+  }));
+}
+
+test('a saved start commit that is a name or a short hash is refused', (lab) => {
+  lab.start();
+  refusesRecord(lab, ([start]) => { start.head = 'HEAD'; }, /not a full commit hash/);
+  refusesRecord(lab, ([start]) => { start.head = lab.head().slice(0, 7); }, /not a full commit hash/);
+});
+
+test('a saved scorer file outside the repo is refused, also when its hash is right', (lab) => withOutside(lab, (outside, relative) => {
+  lab.start();
+  const hash = require('crypto').createHash('sha256').update(fs.readFileSync(path.join(outside, 'value.txt'))).digest('hex');
+  for (const saved of ['wrong', hash]) {
+    refusesRecord(lab, ([start]) => { start.config.hashes[`score.cjs/../${relative}/value.txt`] = saved; }, /outside the repo/);
+  }
+}));
+
+test('a saved scorer folder outside the repo is refused', (lab) => withOutside(lab, (outside, relative) => {
+  lab.start();
+  refusesRecord(lab, ([start]) => { start.config.scorer = [relative]; }, /outside the repo/);
+}));
+
+test('a saved scorer file behind a link to outside the repo is refused', (lab) => withOutside(lab, (outside) => {
+  lab.start();
+  fs.symlinkSync(outside, lab.path('link'), 'junction');
+  refusesRecord(lab, ([start]) => {
+    start.config.scorer.push('link');
+    start.config.hashes['link/value.txt'] = 'wrong';
+  }, /outside the repo/);
+}));
+
+// Windows needs extra rights to make a link to a file.
+if (process.platform !== 'win32') {
+  test('start refuses a scorer that links to outside the repo, so a started run can always resume', (lab) => withOutside(lab, (outside) => {
+    fs.symlinkSync(path.join(outside, 'value.txt'), lab.path('data.txt'));
+    lab.git('add', '.');
+    lab.git('commit', '-qm', 'link');
+    const run = lab.start('--scorer', 'data.txt');
+    assert.strictEqual(run.code, 2, run.out);
+    assert.match(run.out, /outside the repo/);
+    assert.ok(!lab.has(RUN));
+  }));
+
+  test('a run in a subfolder with a scorer link inside the repo resumes, also after a scorer file is gone', (lab) => {
+    lab.write('pkg/value.txt', '1\n');
+    lab.write('pkg/score.cjs', "console.log(require('fs').readFileSync('value.txt', 'utf8'))\n");
+    lab.write('checks/old.txt', 'old\n');
+    fs.symlinkSync('../other.txt', lab.path('checks/link.txt'));
+    lab.git('add', '.');
+    lab.git('commit', '-qm', 'pkg');
+    const sub = (...args) => {
+      const run = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: lab.path('pkg'), encoding: 'utf8' });
+      return { code: run.status, out: run.stdout + run.stderr };
+    };
+    assert.strictEqual(sub('start', '--out', RUN, '--verify', 'node score.cjs', '--scorer', '../checks').code, 0);
+    const resumed = sub('resume', RUN);
+    assert.strictEqual(resumed.code, 0, resumed.out);
+    fs.rmSync(lab.path('checks/old.txt'));
+    assert.match(sub('resume', RUN).out, /scorer files changed since the start: checks\/old\.txt/);
+  });
+}
+
 // Each case waits on git, so the cases run in four processes at once.
 const PARTS = 4;
 const part = process.argv[2];

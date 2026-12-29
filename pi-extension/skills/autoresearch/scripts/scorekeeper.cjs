@@ -30,6 +30,7 @@ const RESULTS = 'loop-results.tsv';
 const PAGE = 'progress.html';
 const COLUMNS = ['iteration', 'timestamp', 'commit', 'metric', 'delta', 'guard', 'guard-metric', 'status', 'description'];
 const LOOP_COMMIT = /^experiment\b/;
+const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const MAX_OUTPUT = 256 * 1024 * 1024;
 
 class Refusal extends Error {
@@ -186,6 +187,34 @@ function editedScorerFiles(run) {
 
 // --- record ---
 
+// Follows links. A missing file counts as a name in its nearest existing folder.
+function realPath(full) {
+  try {
+    return fs.realpathSync(full);
+  } catch {
+    return path.join(realPath(path.dirname(full)), path.basename(full));
+  }
+}
+
+function insideRepo(file, what) {
+  const relative = path.relative(fs.realpathSync(root), realPath(path.join(root, file)));
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Refusal(`The ${what} ${file} is outside the repo. Nothing was run.`);
+  }
+}
+
+// The record is only a file on disk. Its paths are read and run in, and git takes a commit like "--output=x" as an option.
+function checkRecord(events) {
+  const { config } = events[0];
+  insideRepo(config.cwd, 'working folder');
+  for (const file of [...config.scorer, ...Object.keys(config.hashes)]) insideRepo(file, 'scorer file');
+  const fields = { start: 'head', attempt: 'commit', done: 'head', rebase: 'head' };
+  for (const event of events) {
+    const commit = event[fields[event.type]];
+    if (fields[event.type] && !FULL_HASH.test(commit)) throw new Refusal(`The saved commit ${commit} is not a full commit hash. Nothing was run.`);
+  }
+}
+
 function readRecord(dir) {
   const file = path.join(dir, RECORD);
   if (!fs.existsSync(file)) throw new Refusal(`No ${RECORD} in ${dir}`);
@@ -201,6 +230,7 @@ function readRecord(dir) {
 function openRun(dir) {
   const { events, complete, damaged } = readRecord(dir);
   if (events[0]?.type !== 'start') throw new Refusal(`${path.join(dir, RECORD)} has no start entry`);
+  checkRecord(events);
   return { ...replay(events), dir, events, complete, damaged };
 }
 
@@ -479,6 +509,7 @@ function begin(dir, options, { legacy = '', iteration = 0 } = {}) {
 
   const { paths, open } = findScorer(config, options.scorer || []);
   if (parent) paths.push(...parent.scorer.filter((p) => !paths.includes(p)));
+  for (const file of [...paths, ...paths.flatMap(filesUnder)]) insideRepo(file, 'scorer file');
   const run = { dir, config: { ...config, scorer: paths, rewritten: [] } };
   const runFolder = posix(path.relative(root, dir));
   const edited = editedFiles();
