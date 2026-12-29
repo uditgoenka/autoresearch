@@ -17,7 +17,7 @@ All notable changes to the autoresearch project are documented here.
 - `/autoresearch:learn` check mode is read-only (#145).
 
 ### Fixed
-- Hook session state is written in one step, so a second hook cannot read a half-written file (#139, @piotrks). On Windows the save retries while another process holds the file. Temporary files older than a day are removed (#142).
+- Hook session state is written in one step, so a second hook cannot read a half-written file (#139, @piotrks). On Windows the save retries for up to 1 second while another process holds the file (#148). Temporary files older than a day are removed (#142).
 - Hooks no longer print git errors outside a git repository (#142). The pi extension got the same fix in #140 (@frapposelli).
 - The results folder and header are created before the baseline is recorded (#143).
 - `/autoresearch:ship --rollback` runs before anything else and writes `handoff.json`. With `--dry-run` it changes nothing, even with `--auto` (#145).
