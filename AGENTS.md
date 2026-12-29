@@ -214,9 +214,9 @@ Iterations: 8
 | Flag | Purpose |
 |------|---------|
 | `--auto` | Auto-approve if checklist passes |
-| `--dry-run` | Validate without shipping |
+| `--dry-run` | Validate without shipping. With `--rollback`, show the reversal and change nothing |
 | `--checklist-only` | Just check readiness |
-| `--rollback` | Undo last ship |
+| `--rollback` | Undo last ship, and run no ship phases |
 | `--monitor <N>` | Post-ship monitoring (minutes) |
 
 ### Debug (`autoresearch:debug`)
@@ -226,6 +226,7 @@ Iterations: 8
 | `--fix` | After hunting, auto-switch to fix mode |
 | `--scope <glob>` | Limit investigation scope |
 | `--symptom "<text>"` | Pre-fill symptom |
+| `--severity <level>` | Report only findings at or above critical, high, medium or low |
 
 ### Fix (`autoresearch:fix`)
 
@@ -257,7 +258,7 @@ Iterations: 8
 
 | Flag | Purpose |
 |------|---------|
-| `--mode <mode>` | init, update, check, summarize |
+| `--mode <mode>` | init, update, check (read-only, writes no files), summarize |
 | `--depth <level>` | shallow, standard, deep |
 | `--file <path>` | Update single doc |
 
@@ -295,7 +296,7 @@ autoresearch:probe --chain reason             # interrogate → debate → conve
 3. **One change per iteration** — atomic changes. If it breaks, you know why.
 4. **Mechanical search signal, independent acceptance** — no subjective "looks good," but do not let the optimized metric certify behavior preservation.
 5. **Automatic rollback** — failed changes revert instantly via `git revert`.
-6. **Simplicity wins** — equal results + less code = KEEP.
+6. **Only real gains stay** — a gain must be larger than the measured noise. Equal results are reverted.
 7. **Git is memory** — experiments committed with `experiment:` prefix, agent reads `git log` + `git diff` before each iteration.
 8. **When stuck, think harder** — re-read, combine near-misses, try radical changes.
 

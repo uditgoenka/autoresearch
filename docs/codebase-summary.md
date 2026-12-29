@@ -87,6 +87,8 @@ All subcommands write to `autoresearch/{subcommand}-{YYMMDD}-{HHMM}/`:
 | `probe-spec.md`, `constraints.tsv` | probe subcommand |
 | `research-findings.md`, `improvement-plan.md`, `prd-*.md` | improve subcommand |
 
+`/autoresearch:learn` in check mode is the exception: it prints its report and writes no files.
+
 TSV files include a `# metric_direction: higher_is_better|lower_is_better` comment on line 1. Status values: `baseline`, `keep`, `keep (reworked)`, `discard`, `crash`, `no-op`, `hook-blocked`, `metric-error`.
 
 The main verification routes live in the scripts themselves:

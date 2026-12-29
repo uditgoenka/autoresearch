@@ -116,7 +116,7 @@ Before looping, Claude performs a one-time setup:
 | 3 | **One change per iteration** — atomic changes; if it breaks, you know why |
 | 4 | **Mechanical search signal, independent acceptance** — no subjective "looks good"; the optimized metric never certifies behavior preservation |
 | 5 | **Automatic rollback** — failed changes revert instantly |
-| 6 | **Simplicity wins** — equal results + less code = keep |
+| 6 | **Only real gains stay** — a gain must be larger than the measured noise. Equal results are reverted. |
 | 7 | **Git is memory** — experiments committed with `experiment:` prefix; agent reads `git log` + `git diff` before each iteration |
 | 8 | **When stuck, think harder** — re-read, combine near-misses, try radical changes |
 

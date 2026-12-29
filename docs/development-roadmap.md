@@ -61,8 +61,6 @@ Strategic milestones and feature development phases for autoresearch.
   - Terminal emitter — outputs PRDs for external tools, not autoresearch re-entry
 - Subcommand count: 12 → 13
 
-## Current Phase
-
 ### Phase 9: Regression Stability Gate + Stabilization — 2026-06-19 (v2.1.4)
 - `/autoresearch:regression` — layered stability gate, 14th family member
   - 8 dimensions, tiered HARD/SCORE verdict, green→red classification invariant
@@ -72,6 +70,14 @@ Strategic milestones and feature development phases for autoresearch.
 - Guide updates reflecting v2.1.4 command file structure
 - Scenario guide coverage for evals, improve, and chain workflows
 - Community contributions and bug reports
+
+## Current Phase
+
+### Orchestrator, More Platforms and Reliability — 2026-06-20 to 2026-12-29 (v2.2.0 to v2.3.02)
+- Bare `/autoresearch` takes a plain-language goal and picks the subcommands (v2.2.0), with stricter command screening (v2.2.1)
+- Native Windows with Git Bash is in the verified support contract (v2.2.2); most guard hooks run only during an active run (v2.2.3)
+- pi extension, Muse support and fork-and-flush rounds (v2.3.0), then a patch so a run is not reported as finished while verification is pending
+- `scout-block` follows `cd`, the loop keeps only gains larger than the noise, and command flags do what they say (v2.3.02)
 
 ## Future Phases
 

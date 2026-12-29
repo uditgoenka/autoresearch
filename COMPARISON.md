@@ -71,7 +71,7 @@ AGENT + CONSTRAINED_SCOPE + SCALAR_METRIC + FAST_VERIFICATION = AUTONOMOUS_IMPRO
 4. Git commit (before verification)
 5. Run mechanical verification (any command)
 6. Run guard command (optional safety net)
-7. If improved + guard passes → keep. If worse → git revert. If crashed → fix or skip.
+7. If improved by more than the noise + guard passes → keep. If not → git revert. If crashed → fix or skip.
 8. Log to TSV. Repeat forever (or N iterations).
 ```
 
@@ -86,7 +86,7 @@ AGENT + CONSTRAINED_SCOPE + SCALAR_METRIC + FAST_VERIFICATION = AUTONOMOUS_IMPRO
 | **Guard** | None | Optional guard command prevents regressions |
 | **Stuck detection** | None | Auto-escalates after 5 consecutive discards |
 | **Crash recovery** | Manual | Auto-fix (max 3 attempts), then move on |
-| **Noise handling** | None | Multi-run median, min-delta thresholds |
+| **Noise handling** | None | Verify runs 3 times at the baseline; a gain must be larger than that noise |
 | **Logging** | TSV (basic) | TSV with delta, guard status, and 10-iteration summaries |
 
 ---
@@ -138,7 +138,7 @@ Claude Autoresearch answers: **all of them.**
 | **Direction** | Lower is better (fixed) | Higher or lower (user-specified) |
 | **Guard/safety** | None | Optional guard command |
 | **Extraction** | Built into prepare.py | `grep`, `awk`, `jq`, or custom script |
-| **Noise handling** | None | Multi-run median, min-delta thresholds |
+| **Noise handling** | None | Verify runs 3 times at the baseline; a gain must be larger than that noise |
 | **Examples** | `val_bpb: 1.26` | `coverage: 87.3%`, `p95_ms: 42`, `bundle_kb: 180` |
 
 ---
@@ -313,7 +313,7 @@ autoresearch/
 | Guard command | ❌ None | ✅ Optional safety net (e.g., `npm test`) |
 | Guard recovery | N/A | Reworks optimization to avoid regression (max 2 attempts) |
 | Crash recovery | ❌ Manual (agent may keep iterating on broken code) | ✅ Auto-fix (max 3 attempts), then skip and continue |
-| Noise handling | ❌ None (single evaluation per experiment) | ✅ Multi-run median, min-delta thresholds, confirmation runs |
+| Noise handling | ❌ None (single evaluation per experiment) | ✅ Verify runs 3 times at the baseline; a gain must be larger than that noise |
 | Stuck detection | ❌ None | ✅ Auto-escalates after 5 consecutive discards |
 | Stuck strategy | N/A | Re-reads all files, combines near-misses, tries radical changes |
 | Precondition checks | ❌ None | ✅ Clean git tree, no stale locks, not detached HEAD, baseline established |
@@ -404,7 +404,7 @@ Takes a seed scenario and generates situations across 12 dimensions: happy path,
 One-shot analysis of iteration results. Reads `*-results.tsv` files, dynamically detects columns, identifies trends, plateaus, regressions, and diminishing returns. Adaptive mid-loop checkpoints (`floor(max_iterations/3)`) provide real-time feedback during long runs. Backward compatible with v2.0.x TSV format. Karpathy's loop produces raw TSV but has no built-in analytics.
 
 ### 12. Noise Handling
-Real-world metrics fluctuate (benchmark times, Lighthouse scores). Claude Autoresearch supports multi-run verification (run verify 3-5 times, use median), minimum delta thresholds (only keep if improvement exceeds noise floor), and confirmation runs.
+Real-world metrics fluctuate (benchmark times, Lighthouse scores). Claude Autoresearch runs Verify 3 times on the unchanged code at the baseline. The largest difference between the results is the noise. A change is kept only when its gain is larger than the noise.
 
 ### 13. Crash Recovery Protocol
 | Failure | Karpathy | Claude Autoresearch |
@@ -441,7 +441,7 @@ Claude Autoresearch can use any MCP server during the loop — databases (Postgr
 | **Real GPU training** | Karpathy's loop actually trains neural networks. Claude Autoresearch runs verification commands but doesn't directly train models (though it can invoke training scripts via verify). |
 | **Model architecture optimization** | Karpathy's agent modifies attention patterns, optimizers, learning rates — actual ML architecture decisions. Claude Autoresearch is metric-agnostic and doesn't have built-in ML knowledge. |
 | **Validated ML results** | 700 experiments, 20 improvements, 11% speedup — peer-reviewable ML results. Claude Autoresearch results depend on the user's domain and verify command. |
-| **Immutable evaluation** | val_bpb evaluation is in prepare.py (agent cannot modify it). Claude Autoresearch trusts the user's verify command — a user could accidentally create a verify command that's gameable. |
+| **Immutable evaluation** | val_bpb evaluation is in prepare.py (agent cannot modify it). Claude Autoresearch tells the agent not to edit the Verify and Guard files and discards a change that does, but it trusts the user's verify command — a user could accidentally create a verify command that's gameable. |
 | **Offline operation** | Karpathy's loop runs entirely offline after data prep. Claude Autoresearch requires the Claude API. |
 | **GPU-accelerated training** | 5-minute training cycles on H100 produce real model improvements. Claude Autoresearch doesn't directly leverage GPU compute. |
 

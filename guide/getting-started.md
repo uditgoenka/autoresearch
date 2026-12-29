@@ -159,7 +159,7 @@ LOOP (each iteration):
   4. Commit   — git commit (before verification)
   5. Verify   — run mechanical metric
   6. Guard    — run safety command (if set)
-  7. Decide   — keep / discard / rework
+  7. Decide   — keep (gain larger than the noise) / discard / rework
   8. Log      — append to TSV
   9. Repeat
 ```

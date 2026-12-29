@@ -24,6 +24,7 @@ All notable changes to the autoresearch project are documented here.
 - `/autoresearch:fix --category` and `/autoresearch:debug --severity` filter the work (#145).
 - Security goals such as "OWASP audit" and "lock down the API" are routed to the harden pipeline (#145).
 - The command safety screen and the goal classifier no longer lose a match when the text is still being written (#147). With unlucky timing, the screen could allow a command that it must refuse.
+- The pi links in both README files open the right repository (#146, @ds1s1s1).
 
 ## v2.3.01 — Pending Verification (2026-11-28)
 
