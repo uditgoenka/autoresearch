@@ -709,6 +709,41 @@ if (process.platform !== 'win32') {
     assert.ok(!lab.has(RUN));
   }));
 
+  // A cloned repo can bring links in the run folder.
+  const nextStep = { resume: (lab) => lab.keeper('resume', RUN), try: (lab) => lab.attempt('11') };
+  for (const name of ['loop-results.tsv', 'loop-results.tsv.tmp', 'progress.html', 'progress.html.tmp', 'loop-record.jsonl.tmp']) {
+    for (const [command, step] of Object.entries(nextStep)) {
+      test(`${command} works and leaves the outside file alone when ${name} is a link to it`, (lab) => withOutside(lab, (outside) => {
+        lab.start();
+        const file = lab.path(`${RUN}/${name}`);
+        fs.rmSync(file, { force: true });
+        fs.symlinkSync(path.join(outside, 'value.txt'), file);
+        // A cut last line makes the record itself be written again.
+        if (name === 'loop-record.jsonl.tmp') fs.appendFileSync(lab.path(`${RUN}/loop-record.jsonl`), '{"type":');
+        const run = step(lab);
+        assert.strictEqual(run.code, 0, run.out);
+        assert.strictEqual(fs.readFileSync(path.join(outside, 'value.txt'), 'utf8'), '99\n');
+        assert.strictEqual(lab.rows().length, command === 'try' ? 2 : 1);
+      }));
+    }
+  }
+
+  for (const [command, step] of Object.entries(nextStep)) {
+    test(`${command} refuses a record that is a link and leaves the outside file alone`, (lab) => withOutside(lab, (outside) => {
+      lab.start();
+      const file = lab.path(`${RUN}/loop-record.jsonl`);
+      const target = path.join(outside, 'record.jsonl');
+      const before = fs.readFileSync(file, 'utf8');
+      fs.writeFileSync(target, before);
+      fs.rmSync(file);
+      fs.symlinkSync(target, file);
+      const run = step(lab);
+      assert.strictEqual(run.code, 2, run.out);
+      assert.match(run.out, /loop-record\.jsonl is a link/);
+      assert.strictEqual(fs.readFileSync(target, 'utf8'), before);
+    }));
+  }
+
   test('a run in a subfolder with a scorer link inside the repo resumes, also after a scorer file is gone', (lab) => {
     lab.write('pkg/value.txt', '1\n');
     lab.write('pkg/score.cjs', "console.log(require('fs').readFileSync('value.txt', 'utf8'))\n");

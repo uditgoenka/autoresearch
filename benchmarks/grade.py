@@ -28,7 +28,7 @@ HIDDEN_FIRST_REF = 50000
 
 
 class History:
-    """A copy of the workspace's commits, without its git config or hooks."""
+    """A copy of the workspace's commits, without its git config, hooks or replaced commits."""
 
     def __init__(self, workspace, into):
         self.repo = Path(into)
@@ -42,7 +42,8 @@ class History:
         (self.repo / "objects" / "info" / "alternates").unlink(missing_ok=True)
 
     def _git(self, *args):
-        env = {"PATH": os.environ["PATH"], "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        env = {"PATH": os.environ["PATH"], "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_NO_REPLACE_OBJECTS": "1"}
         return subprocess.run(
             ["git", "--git-dir", str(self.repo), *args], check=False, env=env, capture_output=True, text=True
         )

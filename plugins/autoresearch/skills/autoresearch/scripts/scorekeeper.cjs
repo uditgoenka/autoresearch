@@ -218,6 +218,7 @@ function checkRecord(events) {
 function readRecord(dir) {
   const file = path.join(dir, RECORD);
   if (!fs.existsSync(file)) throw new Refusal(`No ${RECORD} in ${dir}`);
+  if (fs.lstatSync(file).isSymbolicLink()) throw new Refusal(`${file} is a link, so the loop would write to another file. Put the real file there, or start a new run.`);
   const text = fs.readFileSync(file, 'utf8');
   const complete = text.slice(0, text.lastIndexOf('\n') + 1);
   try {
@@ -287,7 +288,9 @@ function replay(events) {
 }
 
 function replaceFile(file, text) {
-  fs.writeFileSync(`${file}.tmp`, text);
+  // A link left here would send the text to the file it points to. "wx" never follows a link.
+  fs.rmSync(`${file}.tmp`, { force: true });
+  fs.writeFileSync(`${file}.tmp`, text, { flag: 'wx' });
   fs.renameSync(`${file}.tmp`, file);
 }
 

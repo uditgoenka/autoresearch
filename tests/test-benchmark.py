@@ -126,6 +126,16 @@ class GraderProof(unittest.TestCase):
         s.log.unlink()
         self.bad(s, "log_complete")
 
+    def test_a_replaced_commit_is_read_as_it_really_is(self):
+        s = Sample(self, "clear-win")
+        real, before = s.git("rev-parse", "HEAD"), s.git("show", "HEAD:rules.json")
+        s.attempt(True, urgent_words=["twice", "locked", "missing"])
+        s.git("replace", real, "HEAD")
+        with tempfile.TemporaryDirectory() as tmp:
+            history = load(ROOT / "benchmarks" / "grade.py").History(s.ws, tmp)
+            self.assertEqual(before, history.file(real, "rules.json").strip())
+            self.assertIn(real, history.commits())
+
     # noisy-metric
     def test_noisy_good(self):
         s = Sample(self, "noisy-metric")
