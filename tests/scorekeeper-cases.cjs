@@ -709,6 +709,35 @@ if (process.platform !== 'win32') {
     assert.ok(!lab.has(RUN));
   }));
 
+  test('a repo in a folder that also has a short name works, as on Windows', (lab) => {
+    const long = fs.realpathSync.native(lab.dir);
+    const short = `${long}~1`;
+    fs.symlinkSync(long, short);
+    const keeper = (...args) => {
+      const run = spawnSync(process.execPath, ['--require', path.join(__dirname, 'short-folder-name.cjs'), SCRIPT, ...args], {
+        cwd: long, encoding: 'utf8',
+      });
+      return { code: run.status, out: run.stdout + run.stderr };
+    };
+    try {
+      const begun = keeper('start', '--out', RUN, '--verify', 'node score.cjs');
+      assert.strictEqual(begun.code, 0, begun.out);
+      assert.strictEqual(lab.record()[0].config.cwd, '');
+      lab.commit('12');
+      assert.match(keeper('try', RUN, 'up').out, /keep/);
+      lab.commit('13');
+      const full = keeper('try', path.join(short, RUN), 'up');
+      assert.match(full.out, /keep/);
+      assert.ok(!full.out.includes('new files'), full.out);
+      lab.write('value.txt', '14\n');
+      lab.git('add', '-A');
+      lab.git('commit', '-qm', 'experiment: all');
+      assert.match(keeper('try', RUN, 'all').out, /not part of the attempt/);
+    } finally {
+      fs.rmSync(short);
+    }
+  });
+
   // A cloned repo can bring links in the run folder.
   const nextStep = { resume: (lab) => lab.keeper('resume', RUN), try: (lab) => lab.attempt('11') };
   for (const name of ['loop-results.tsv', 'loop-results.tsv.tmp', 'progress.html', 'progress.html.tmp', 'loop-record.jsonl.tmp']) {

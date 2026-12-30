@@ -188,16 +188,17 @@ function editedScorerFiles(run) {
 // --- record ---
 
 // Follows links. A missing file counts as a name in its nearest existing folder.
+// Only .native turns a short Windows name (RUNNER~1) into the long name that git gives.
 function realPath(full) {
   try {
-    return fs.realpathSync(full);
+    return fs.realpathSync.native(full);
   } catch {
     return path.join(realPath(path.dirname(full)), path.basename(full));
   }
 }
 
 function insideRepo(file, what) {
-  const relative = path.relative(fs.realpathSync(root), realPath(path.join(root, file)));
+  const relative = path.relative(realPath(root), realPath(path.join(root, file)));
   if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     throw new Refusal(`The ${what} ${file} is outside the repo. Nothing was run.`);
   }
@@ -509,7 +510,7 @@ function parseLimits(options) {
 }
 
 function begin(dir, options, { legacy = '', iteration = 0 } = {}) {
-  const parent = options['branch-of'] && openRun(path.resolve(options['branch-of'])).config;
+  const parent = options['branch-of'] && openRun(realPath(path.resolve(options['branch-of']))).config;
   const config = {
     goal: options.goal || parent?.goal || '',
     metric: options.metric || parent?.metric || '',
@@ -518,7 +519,7 @@ function begin(dir, options, { legacy = '', iteration = 0 } = {}) {
     verify: options.verify || parent?.verify,
     guard: options.guard || parent?.guard || '',
     finalCheck: options['final-check'] || '',
-    cwd: posix(path.relative(root, fs.realpathSync(process.cwd()))),
+    cwd: posix(path.relative(root, realPath(process.cwd()))),
     iterations: 25, timeLimit: null, ...parseLimits(options),
     legacy,
   };
@@ -566,7 +567,7 @@ function begin(dir, options, { legacy = '', iteration = 0 } = {}) {
 
 function start(options) {
   if (!options.out) throw new Refusal('--out is needed');
-  const dir = path.resolve(options.out);
+  const dir = realPath(path.resolve(options.out));
   for (const name of [RECORD, RESULTS]) {
     if (fs.existsSync(path.join(dir, name))) throw new Refusal(`${dir} already holds a run. Use resume, or another folder.`);
   }
@@ -641,7 +642,7 @@ function skip(run, [status, description]) {
 
 function forkRow(run, [number, branchDir, description]) {
   if (!/^[1-9]\d*$/.test(number || '') || !branchDir) throw new Refusal('Usage: fork-row <dir> <branch number> <branch run dir> <description>');
-  const branch = openRun(path.resolve(branchDir));
+  const branch = openRun(realPath(path.resolve(branchDir)));
   save(run, {
     type: 'row',
     row: {
@@ -737,7 +738,7 @@ function main([name, ...rest]) {
   if (name === 'start') return start(options);
   const [folder, ...args] = words;
   if (!folder) throw new Refusal(`Usage: scorekeeper.cjs ${name} <run folder> ...`);
-  const dir = path.resolve(folder);
+  const dir = realPath(path.resolve(folder));
   if (name === 'status') return status(openRun(dir));
   if (!fs.existsSync(dir)) throw new Refusal(`There is no folder ${dir}`);
   return withLock(dir, () => {
