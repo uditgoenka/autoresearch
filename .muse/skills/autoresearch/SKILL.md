@@ -1,7 +1,7 @@
 ---
 name: autoresearch
 description: "Autonomous iteration loop: modify, verify, keep/discard against any metric"
-version: 2.3.02
+version: 2.3.1
 ---
 
 # Autoresearch — Autonomous Goal-directed Iteration
@@ -19,6 +19,7 @@ Parse the invocation in this order:
 | Condition | Mode |
 |---|---|
 | `Metric:` or `Verify:` present | **Classic** — existing metric loop, unchanged |
+| `--resume` present | **Classic** — continue a stopped metric loop |
 | Free-form natural-language goal, no metric/verify | **Orchestrator** — see Orchestrator section |
 | Nothing | **Setup wizard** — interactive config builder |
 | `--classic` flag | Force Classic regardless of goal text |
@@ -65,6 +66,10 @@ The commands are user-typed only, so the model loads them from here instead of i
 | `--max-cycles N` | Orchestrator | Hard ceiling on orchestration cycles (default 50) |
 | `--classic` | Bare `autoresearch` | Force Classic metric-loop mode |
 | `--auto` | Bare `autoresearch` | Force Orchestrator mode |
+| `--resume [folder]` | Bare `autoresearch` | Continue a stopped metric loop from its record |
+| `Time-Limit: 2h` | Bare `autoresearch` | Stop at a time limit |
+| `Final-Check: <cmd>` | Bare `autoresearch` | Second number, measured only before and after the loop |
+| `Scorer: <paths>` | Bare `autoresearch` | Extra files that make the score, locked during the loop |
 | `--no-fork` | Metric loops | Disable fork-and-flush rounds |
 | `Forks: K` | Metric loops | Branches per fork-and-flush round (default 4; 2 when Verify is slow or uses a shared resource) |
 | `Guided: R` | Metric loops | Fraction of fork branches given an Advisor-assigned experiment (default 0.5; 0 = all random) |

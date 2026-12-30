@@ -264,7 +264,7 @@ autoresearch/
 │   │       ├── predict-personas.md         ← 5 expert personas
 │   │       └── reason-judge-protocol.md    ← Adversarial refinement protocol
 │   └── commands/
-│       ├── autoresearch.md                 ← Core loop (self-contained, 110 lines)
+│       ├── autoresearch.md                 ← Core loop (self-contained)
 │       └── autoresearch/
 │           ├── plan.md                     ← /autoresearch:plan
 │           ├── debug.md                    ← /autoresearch:debug

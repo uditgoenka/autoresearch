@@ -23,7 +23,7 @@ Every looping command has a default iteration cap. When to change it:
 /autoresearch
 Iterations: 25        # default — change if evals says "plateau at 12"
 Goal: Reduce p95 latency below 50ms
-Verify: npm run bench:api | grep "p95"
+Verify: npm run bench:api | grep "p95" | awk '{print $2}'
 --evals-interval 5
 ```
 
@@ -90,7 +90,7 @@ jobs:
           Iterations: 40
           Goal: Increase test coverage to 90%
           Scope: src/**/*.ts
-          Verify: npm test -- --coverage | grep 'All files'
+          Verify: npm test -- --coverage | grep 'All files' | cut -d'|' -f5
           Guard: npm run build
           --evals-interval 10
           --evals"
@@ -251,7 +251,7 @@ Guard: npm test
     claude -p "/autoresearch
     Iterations: 80
     Goal: Maximize test coverage
-    Verify: npm test -- --coverage | grep 'All files'
+    Verify: npm test -- --coverage | grep 'All files' | cut -d'|' -f5
     Guard: npm run build
     --evals-interval 20"
   timeout-minutes: 240

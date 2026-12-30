@@ -79,12 +79,21 @@ for skill in \
   .opencode/skills/autoresearch \
   .agents/skills/autoresearch \
   plugins/autoresearch/skills/autoresearch \
-  .muse/skills/autoresearch; do
-  for helper in orchestrate.sh score-regression.sh; do
+  .muse/skills/autoresearch \
+  pi-extension/skills/autoresearch; do
+  for helper in orchestrate.sh score-regression.sh scorekeeper.cjs; do
     generated="$REPO_ROOT/$skill/scripts/$helper"
     [[ -x "$generated" ]] && cmp -s "$REPO_ROOT/scripts/$helper" "$generated" \
       && pass "$skill bundles canonical $helper" \
       || fail "$skill bundles canonical $helper"
+  done
+done
+
+printf '\n--- every test suite runs before a release ---\n'
+for suite in "$REPO_ROOT"/tests/test-*.sh "$REPO_ROOT"/tests/test-*.py; do
+  name=$(basename "$suite")
+  for list in scripts/release.sh .github/workflows/release-readiness.yml scripts/release.md; do
+    grep -qF "$name" "$REPO_ROOT/$list" && pass "$list runs $name" || fail "$list runs $name"
   done
 done
 
@@ -133,7 +142,13 @@ if [[ "$script" == */test-*.sh || "$script" == tests/test-*.sh ]]; then
 fi
 exec /bin/bash "$@"
 EOF
-  chmod +x "$bin/git" "$bin/gh" "$bin/bash"
+  cat > "$bin/python3" <<'EOF'
+#!/bin/bash
+printf 'python3 %s\n' "$*" >> "$FAKE_CALL_LOG"
+[[ "${FAKE_FAIL_SUITE:-}" == "$(basename "$1")" ]] && exit 1
+exit 0
+EOF
+  chmod +x "$bin/git" "$bin/gh" "$bin/bash" "$bin/python3"
 }
 
 run_release_case() {

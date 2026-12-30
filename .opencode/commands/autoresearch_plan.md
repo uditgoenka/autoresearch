@@ -57,9 +57,9 @@ For subjective goals:
 ## Phase 4: Derive Verify Command
 
 1. Identify how to extract the metric as a number from a shell command
-2. Propose Verify command (e.g., `npm test -- --coverage | grep "All files" | awk '{print $10}'`)
+2. Propose Verify command (e.g., `npm test -- --coverage | grep "All files" | awk '{print $10}'`). The last line of its output must hold exactly one number
 3. **Safety screen:** check proposed command for rm -rf, fork bombs, curl|sh, credentials
-4. Dry-run the Verify command → confirm it outputs a valid number
+4. Dry-run the Verify command → confirm its last line holds one valid number
 5. If dry-run fails → adjust command and retry
 
 ## Phase 5: Derive Guard (optional)

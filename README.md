@@ -10,7 +10,7 @@ Based on [Karpathy's autoresearch](https://github.com/karpathy/autoresearch) —
 [![OpenCode](https://img.shields.io/badge/OpenCode-Skill-purple)](https://opencode.ai)
 [![Codex](https://img.shields.io/badge/Codex-Skill-green?logo=openai&logoColor=white)](https://developers.openai.com/codex)
 [![pi](https://img.shields.io/badge/pi-Extension-teal)](https://github.com/earendil-works/pi)
-[![Version](https://img.shields.io/badge/version-2.3.02-blue.svg)](https://github.com/uditgoenka/autoresearch/releases)
+[![Version](https://img.shields.io/badge/version-2.3.1-blue.svg)](https://github.com/uditgoenka/autoresearch/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 [![Based on](https://img.shields.io/badge/Based_on-Karpathy's_Autoresearch-orange)](https://github.com/karpathy/autoresearch)
@@ -375,7 +375,7 @@ bash /path/to/autoresearch/scripts/install.sh --muse --local
 Goal: Increase test coverage from 72% to 90%
 Scope: src/**/*.test.ts, src/**/*.ts
 Metric: coverage % (higher is better)
-Verify: npm test -- --coverage | grep "All files"
+Verify: npm test -- --coverage | grep "All files" | awk '{print $10}'
 Iterations: 25
 ```
 
@@ -671,7 +671,7 @@ When optimizing a metric, the loop might break existing behavior. **Guard** is a
 ```
 /autoresearch
 Goal: Reduce API response time to under 100ms
-Verify: npm run bench:api | grep "p95"
+Verify: npm run bench:api | grep "p95" | awk '{print $2}'
 Guard: npm test
 ```
 
@@ -697,6 +697,14 @@ iteration  commit   metric  delta   status    description
 2          -        86.5    -0.6    discard   refactor test helpers (broke 2 tests)
 3          c3d4e5f  88.3    +1.2    keep      add error handling tests
 ```
+
+The loop is scored by a script, not by the agent's memory. Each run keeps a record, this table and a local `progress.html` page in its own folder.
+
+- **Stopped?** `/autoresearch --resume` continues the newest run.
+- **Limited time?** Add `Time-Limit: 2h`.
+- **Is the gain real?** Add `Final-Check: <command>`, a second metric that runs only before and after the loop.
+
+The script needs Node.js and bash. See [guide/autoresearch.md](guide/autoresearch.md#what-happens-each-iteration) for details and limits.
 
 Run `/autoresearch:evals` at any time to analyze trends across any TSV file. Adaptive checkpoints fire at floor(max_iterations/3) intervals.
 

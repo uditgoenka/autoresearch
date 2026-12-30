@@ -75,8 +75,8 @@ cd autoresearch
 - **Codex:** Invoke `$autoresearch` or run `/skills`; subcommands such as `$autoresearch debug` load from the installed package.
 - **Muse:** Ask Muse to use the autoresearch skill; subcommands such as `autoresearch debug` load from the installed package.
 
-Each installed skill contains `scripts/orchestrate.sh` and
-`scripts/score-regression.sh`. The release gate proves both helpers execute from
+Each installed skill contains `scripts/orchestrate.sh`, `scripts/score-regression.sh`
+and `scripts/scorekeeper.cjs`, which needs Node.js. The release gate proves the first two execute from
 a disposable configuration root outside the checkout. Supported capabilities
 run on macOS, Linux, and native Windows with Git Bash. Hook guardrails are a
 Claude Code-only integration.
@@ -118,7 +118,7 @@ The 13 subcommands below are unchanged. The orchestrator is a mode of the root c
 Goal: Increase test coverage from 72% to 90%
 Scope: src/**/*.test.ts, src/**/*.ts
 Metric: coverage % (higher is better)
-Verify: npm test -- --coverage | grep "All files"
+Verify: npm test -- --coverage | grep "All files" | awk '{print $10}'
 ```
 
 That's it. Claude reads all files, establishes a baseline, and starts iterating.
@@ -131,7 +131,7 @@ Iterations: 10
 Goal: Increase test coverage from 72% to 90%
 Scope: src/**/*.test.ts, src/**/*.ts
 Metric: coverage % (higher is better)
-Verify: npm test -- --coverage | grep "All files"
+Verify: npm test -- --coverage | grep "All files" | awk '{print $10}'
 ```
 
 Run 10 iterations first. Review the TSV log. If the approach looks right, remove the limit.

@@ -1058,15 +1058,15 @@ for mirror in .claude claude-plugin .agents .opencode plugins/autoresearch; do
   fi
 done
 
-# Every skill distribution carries the canonical 2.3.02 version stamp.
+# Every skill distribution carries the canonical 2.3.1 version stamp.
 for skill in \
   .claude/skills/autoresearch/SKILL.md \
   claude-plugin/skills/autoresearch/SKILL.md \
   .opencode/skills/autoresearch/SKILL.md \
   .agents/skills/autoresearch/SKILL.md \
   plugins/autoresearch/skills/autoresearch/SKILL.md; do
-  assert_eq "version: 2.3.02" "$(grep -m1 '^version:' "$REPO_ROOT/$skill")" \
-    "parity: $skill version is 2.3.02"
+  assert_eq "version: 2.3.1" "$(grep -m1 '^version:' "$REPO_ROOT/$skill")" \
+    "parity: $skill version is 2.3.1"
 done
 
 VERSION_SURFACES=$(node - "$REPO_ROOT" <<'NODE'
@@ -1080,11 +1080,11 @@ console.log([
 ].join('\n'));
 NODE
 )
-assert_eq $'2.3.02\n2.3.02\n2.3.02\n2.3.02-codex.0' "$VERSION_SURFACES" \
+assert_eq $'2.3.1\n2.3.1\n2.3.1\n2.3.1-codex.0' "$VERSION_SURFACES" \
   "parity: release manifests use canonical and Codex package versions"
 for badge in README.md guide/README.md; do
-  assert_contains "version-2.3.02-blue" "$(grep -m1 'img.shields.io/badge/version-' "$REPO_ROOT/$badge")" \
-    "parity: $badge badge is 2.3.02"
+  assert_contains "version-2.3.1-blue" "$(grep -m1 'img.shields.io/badge/version-' "$REPO_ROOT/$badge")" \
+    "parity: $badge badge is 2.3.1"
 done
 
 # Every routed reference resolves inside its own distribution.
@@ -1124,7 +1124,7 @@ RUNTIME_MIRRORS=(
   plugins/autoresearch/skills/autoresearch
 )
 for mirror in "${RUNTIME_MIRRORS[@]}"; do
-  for helper in orchestrate.sh score-regression.sh; do
+  for helper in orchestrate.sh score-regression.sh scorekeeper.cjs; do
     generated="$REPO_ROOT/$mirror/scripts/$helper"
     if [[ -x "$generated" ]] && cmp -s "$REPO_ROOT/scripts/$helper" "$generated"; then
       pass "runtime parity: $mirror/scripts/$helper"

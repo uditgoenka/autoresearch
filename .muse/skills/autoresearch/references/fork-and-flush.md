@@ -73,6 +73,9 @@ the next scheduled one, so the total number of rounds does not grow.
 
 ## One round
 
+`scorekeeper` and `<run>` are defined in the Scorekeeper section of the core loop. Where the script cannot run, keep the
+same rows and rules by hand.
+
 1. **Protect the incumbent.** The incumbent is the commit with the best metric so far. Tag it
    (`git tag -f autoresearch/incumbent <sha>`). No branch may revert or overwrite it.
 2. **Fork K branches.** Default K = 4, split into random and guided branches by `Guided: R`. Use K = 2 when one Verify run takes more than about 5 minutes, or when
@@ -98,8 +101,10 @@ the next scheduled one, so the total number of rounds does not grow.
    - Do not tell random branches to "try something completely different". In the paper that directive had no
      measurable effect on which branch won. A concrete assignment is a different thing: in the stateless-agents
      paper, explicit experiment assignments helped.
-5. **Each branch runs the core loop** (Phases 1–7) on its own branch, and returns its best metric and its kept
-   commits.
+5. **Each branch runs the core loop** (Phases 1–7) on its own branch, and returns its best metric, its kept
+   commits and the absolute path of its own run folder. It starts its own record from the record of the loop, so it
+   uses the same commands and scorer files: `scorekeeper start --out <branch run> --branch-of <run> --iterations <budget>`.
+   `<run>` is an absolute path here, because the branch works in another worktree. A branch does not get the final check.
 6. **Select.** Judge each branch by the same rules as Phase 6 of the core loop.
    - A branch that edited the scorer cannot win, whatever its metric.
    - A branch beats the incumbent only when its gain is larger than the baseline noise.
@@ -107,15 +112,21 @@ the next scheduled one, so the total number of rounds does not grow.
    - Of the other branches, the one with the best metric wins.
      On a tie with the incumbent, the branch still wins, because its context is fresh.
    - If every branch edited the scorer, no branch wins and the current leader continues.
-   - Bring the winner's kept commits onto the loop branch (fast-forward or cherry-pick). Discard the other
-     branches and remove their worktrees.
+   - Log every branch: `scorekeeper fork-row <run> <k> <branch run> "<description>"`,
+     before you remove its worktree.
+   - If the winner beat the incumbent, cherry-pick its kept commits onto the loop branch, oldest first, and run
+     `scorekeeper try <run> "<winner and its kind>" --fork-select`. This measures the win again on the loop branch. The
+     script undoes it if the gain is not there.
+   - If no branch beat the incumbent, or the cherry-pick has conflicts (abort it), run
+     `scorekeeper skip <run> fork-select "<what happened>"`.
+   - Discard the other branches and remove their worktrees.
    - If no branch beat the incumbent, the loop branch stays at the incumbent, and the winner's context still
      becomes the leader.
 7. **Hand over leadership.** The winning branch's agent continues as the leader until the next round. In Claude
    Code, resume it with `SendMessage` so its context carries on. If the platform can't resume it, the main agent
    continues, but only after re-reading the TSV and `git log`, and it treats its own earlier hypotheses as
    stale.
-8. **Log.**
+8. **Log.** The commands in step 6 write these rows:
    - One TSV row per branch with status `fork-{k}`, carrying that branch's best metric. Start the description
      with `random:` or `guided: <experiment>`.
    - One row with status `fork-select`, naming the winner, its kind, and whether it beat the incumbent.
@@ -139,6 +150,11 @@ Over a run, compare wins by kind in the `fork-select` rows. If one kind never wi
 ## Orchestrator
 
 The branch Metric is units remaining (lower is better) and Verify is the confirmed predicate command, so the round works for every archetype.
+
+The orchestrator has no `<run>` record, so `--branch-of`, `fork-row`, `skip` and `--fork-select` do not apply. When the last line of
+the predicate command holds exactly one number, each branch starts its own record with
+`scorekeeper start --out <branch run> --verify '<predicate command>' --direction lower_is_better --iterations <budget>`.
+Otherwise the branch follows the core loop by hand.
 
 When `orchestrate.sh plateau` exits 0 (flat) and the cycle ceiling is not reached, run one round from the incumbent while
 `fork_rounds_since_progress` is below 2, add 1 to it, and continue the loop. Reset it to 0 whenever units

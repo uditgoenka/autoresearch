@@ -73,11 +73,12 @@ Strategic milestones and feature development phases for autoresearch.
 
 ## Current Phase
 
-### Orchestrator, More Platforms and Reliability — 2026-06-20 to 2026-12-29 (v2.2.0 to v2.3.02)
+### Orchestrator, More Platforms and Reliability — 2026-06-20 to 2026-12-29 (v2.2.0 to v2.3.1)
 - Bare `/autoresearch` takes a plain-language goal and picks the subcommands (v2.2.0), with stricter command screening (v2.2.1)
 - Native Windows with Git Bash is in the verified support contract (v2.2.2); most guard hooks run only during an active run (v2.2.3)
 - pi extension, Muse support and fork-and-flush rounds (v2.3.0), then a patch so a run is not reported as finished while verification is pending
 - `scout-block` follows `cd`, the loop keeps only gains larger than the noise, and command flags do what they say (v2.3.02)
+- A script scores, keeps or undoes, records and resumes each attempt of the metric loop, with a time limit, a final check and a progress page (v2.3.1)
 
 ## Future Phases
 

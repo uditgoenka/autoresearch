@@ -42,7 +42,7 @@ case "$REMOTE_URL" in
 esac
 [[ "$(gh api user --jq .login)" == "$OWNER" ]] || die "GitHub account must be $OWNER"
 
-for helper in scripts/orchestrate.sh scripts/score-regression.sh; do
+for helper in scripts/orchestrate.sh scripts/score-regression.sh scripts/scorekeeper.cjs; do
   [[ -x "$helper" ]] || die "missing executable runtime helper: $helper"
 done
 
@@ -104,9 +104,10 @@ const checks = [
 if (checks.some(([actual, expected]) => actual !== expected)) process.exit(1);
 NODE
 
-for suite in test-hooks.sh test-pi.sh test-orchestrator.sh test-regression.sh test-maintenance.sh test-install.sh test-properties.sh test-prompts.sh; do
+for suite in test-hooks.sh test-pi.sh test-orchestrator.sh test-regression.sh test-maintenance.sh test-install.sh test-properties.sh test-prompts.sh test-scorekeeper.sh; do
   bash "tests/$suite"
 done
+python3 tests/test-benchmark.py
 
 git add -A
 git commit -m "chore(release): prepare $TAG for explicit publication" \

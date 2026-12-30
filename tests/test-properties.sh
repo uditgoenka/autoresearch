@@ -21,7 +21,7 @@ if [[ ! "$SEED" =~ ^[0-9]+$ || ! "$CASES" =~ ^[1-9][0-9]*$ ]]; then
   printf 'PROP_SEED must be a whole number and PROP_CASES a number above 0\n' >&2
   exit 2
 fi
-trap 'rm -rf "${SCOUT_ROOT:-}" "${SCOUT_OTHER:-}" "${PI_HOME:-}" "${STATE_TMP:-}" "${FUZZ_HOME:-}" "${FUZZ_CWD:-}"' EXIT
+trap 'rm -rf "${SCOUT_ROOT:-}" "${SCOUT_OTHER:-}" "${PI_HOME:-}" "${STATE_TMP:-}" "${FUZZ_HOME:-}" "${FUZZ_CWD:-}" "${KEEPER_TMP:-}"' EXIT
 export SEED CASES PROPS HOOKS_DIR
 printf 'Property seed: %s, cases per property: %s\n' "$SEED" "$CASES"
 
@@ -397,6 +397,20 @@ for (const hook of hooks) {
 process.stdout.write("DONE\n");
 ' 2>&1)
 expect_output "malformed stdin fuzz" "$out"
+
+# ============================================================================
+# Scorekeeper: keep, undo and resume
+# ============================================================================
+
+# Each case makes a git repo and several commits, so it runs fewer of them, one process per property.
+KEEPER_TMP=$(mktemp -d)
+for property in 0 1; do
+  node "$SCRIPT_DIR/properties/scorekeeper-props.cjs" "$property" "$SEED" $((CASES / 30 + 1)) >"$KEEPER_TMP/$property" 2>&1 &
+done
+wait
+for property in 0 1; do
+  expect_output "scorekeeper property $property" "$(cat "$KEEPER_TMP/$property")"
+done
 
 # ============================================================================
 # Summary

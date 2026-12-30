@@ -195,7 +195,7 @@ When `--monitor N` is set, `:ship` enters a watch loop after shipping:
 ```
 /autoresearch
 Goal: Reduce p95 API latency below 100ms
-Verify: npm run bench:api | grep "p95"
+Verify: npm run bench:api | grep "p95" | awk '{print $2}'
 Guard: npm test
 Iterations: 20
 

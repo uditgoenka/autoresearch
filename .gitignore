@@ -39,3 +39,6 @@ node_modules/
 .github/preprgate/
 .github/workflows/preprgate-evidence.yml
 baseline/
+
+# Benchmark reports
+benchmarks/results/
